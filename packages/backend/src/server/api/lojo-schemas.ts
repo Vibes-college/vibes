@@ -484,6 +484,15 @@ export const lojoQuestErrors = {
 	noContent: questNoContent,
 } as const;
 
+// 闯关新样子（lojo/quest/ladder-*，2026-11-21）
+export const lojoLadderErrors = {
+	off: { message: 'The new 闯关 is switched off on this server; the route map is in use.', code: 'LADDER_OFF', id: '25a13d16-7242-4455-a8ee-ed8cd2f75587' },
+	notNow: { message: 'This line cannot be taken now: waiting for the retest or the reopening day, no exam chances left today, or all done.', code: 'LADDER_NOT_NOW', id: '19969f13-4298-4677-9011-e6c33af96533' },
+	notReady: { message: 'This line has no papers on this server yet.', code: 'LADDER_NOT_READY', id: 'd82e3cc0-a67e-47f0-b9e2-7ec24474bdaf' },
+	noSkip: { message: 'Skipping to tomorrow is only for the accounts listed on the server.', code: 'LADDER_NO_SKIP', id: 'f59f8503-952c-41b8-ae0e-dac718c38378' },
+	noSuchAttempt: lojoQuestErrors.noSuchAttempt,
+} as const;
+
 // 内容进数据库 (lojo/content/*, 2026-11-17)
 export const lojoContentErrors = {
 	unknownKind: { message: 'No such content kind.', code: 'UNKNOWN_CONTENT_KIND', id: 'c417b3e9-c6e1-4339-9296-f0fc707a26a1' },

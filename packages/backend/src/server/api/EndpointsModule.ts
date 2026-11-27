@@ -19,6 +19,8 @@ import { LojoQuestService } from '@/core/LojoQuestService.js';
 import { LojoLearnService } from '@/core/LojoLearnService.js';
 import { LojoContentService } from '@/core/LojoContentService.js';
 import { LojoUsageService } from '@/core/LojoUsageService.js';
+import { LojoStudyDayService } from '@/core/LojoStudyDayService.js';
+import { LojoLadderService } from '@/core/LojoLadderService.js';
 import * as endpointsObject from './endpoint-list.js';
 import { GetterService } from './GetterService.js';
 import { ApiLoggerService } from './ApiLoggerService.js';
@@ -45,6 +47,8 @@ const endpointProviders = endpoints.map(([path, endpoint]): Provider => ({ provi
 		LojoQuestService,
 		LojoLearnService,
 		LojoUsageService,
+		LojoStudyDayService,
+		LojoLadderService,
 		GetterService,
 		ApiLoggerService,
 		...endpointProviders,

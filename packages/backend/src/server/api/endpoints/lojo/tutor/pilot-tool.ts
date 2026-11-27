@@ -19,6 +19,8 @@ import { LojoWordService } from '@/core/LojoWordService.js';
 import { LojoPlanService, restDayNo } from '@/core/LojoPlanService.js';
 import { APP_ACTION_METHODS } from '@/misc/lojo-apps-action.js';
 import { SCORE_SOURCES, SKILLS, TASK_SKILLS } from '@/misc/lojo-plan-score.js';
+import { LojoStudyDayService } from '@/core/LojoStudyDayService.js';
+import { isDay } from '@/misc/lojo-study-day.js';
 
 // The shared secret, compared in constant time; with no secret set, only admins get in.
 function secretOk(given: string | null | undefined): boolean {
@@ -32,16 +34,23 @@ function secretOk(given: string | null | undefined): boolean {
 // 私信任务标签: Vibi's tools on the learner's plan. plan only reads; the others change it. recordScore: 学习计划第一版
 // (2026-11-20), a mock / real exam / teacher's score per skill.
 const PLAN_TOOLS = ['plan', 'setPlan', 'addTask', 'moveTask', 'setStatus', 'planWeek', 'replanFromToday', 'undo', 'recordScore'] as const;
+// 学习档案 (AI tutor 2026-11-20 转创始人「可以开工」): A, read only — studiedOn (who studied on a day; the only tool without a
+// learner) and studyDay (one learner's day); D, writes — the learner's reminder rules.
+const ARCHIVE_TOOLS = ['studiedOn', 'studyDay', 'setReminderRule', 'removeReminderRule'] as const;
+const WRITE_TOOLS: readonly string[] = [...PLAN_TOOLS.filter(t => t !== 'plan'), 'draftAgentTask', 'setReminderRule', 'removeReminderRule'];
 const band = { type: 'number', minimum: 0, maximum: 9, nullable: true } as const;
 const skillMap = { type: 'object', nullable: true, properties: { listening: band, reading: band, writing: band, speaking: band } } as const;
 
 export const meta = {
 	tags: ['lojo', 'admin'],
 	requireCredential: false,
-	description: 'Mia on Mastra: Mia\'s fixed prompt, the progress card, keyword search of the learner\'s chat with Mia, their wordbook, the mistakes of a quest level, the mini app tools (listApps, appSpec, appCall, recentActivity: 小程序搬出社区, 2026-11-12), and the task tab tools (plan, setPlan, addTask, moveTask, setStatus, planWeek, replanFromToday, undo: 私信任务标签, 2026-11-15; recordScore: 学习计划第一版, 2026-11-20; the writes need the turn token sent with /chat or /event), and draftAgentTask (发到我的电脑, 2026-11-15: a card the learner sends from their own browser; needs the turn token too). 第 6 步 (2026-11-17): listApps takes query/category and searches the launcher\'s roster; appCall with a method other than GET (and a body) asks for a write the learner confirms on a card under the reply (needs the turn token). Needs the shared secret, or an admin.',
+	description: 'Mia on Mastra: Mia\'s fixed prompt, the progress card, keyword search of the learner\'s chat with Mia, their wordbook, the mistakes of a quest level, the mini app tools (listApps, appSpec, appCall, recentActivity: 小程序搬出社区, 2026-11-12), and the task tab tools (plan, setPlan, addTask, moveTask, setStatus, planWeek, replanFromToday, undo: 私信任务标签, 2026-11-15; recordScore: 学习计划第一版, 2026-11-20; the writes need the turn token sent with /chat or /event), 学习档案 (2026-11-20: studiedOn and studyDay read; setReminderRule and removeReminderRule write and need the turn token; plan and prompt carry reminderRules; 2026-11-21: studyDay answers 404 NO_SUCH_LEARNER for an unknown learner and its plan has todo (today) and minutes; rules take days, by and evidence, and a slot the learner took a Momo rule out of refuses by=momo with learner_removed), and draftAgentTask (发到我的电脑, 2026-11-15: a card the learner sends from their own browser; needs the turn token too). 第 6 步 (2026-11-17): listApps takes query/category and searches the launcher\'s roster; appCall with a method other than GET (and a body) asks for a write the learner confirms on a card under the reply (needs the turn token). Needs the shared secret, or an admin.',
 	errors: {
 		noSuchTutor: { message: 'No such tutor.', code: 'NO_SUCH_TUTOR', id: '0b6d1b8e-3a0c-4a51-9a8e-6a0f5c2d7e11' },
 		forbidden: { message: 'Forbidden.', code: 'FORBIDDEN', id: '5c1f3f0e-8f7a-4b8e-9f43-2b1d6f9a0c77' },
+		noLearner: { message: 'This tool needs learnerId.', code: 'NO_LEARNER', id: '187c7c90-67dc-483c-9bbc-ef9be0142c02' },
+		badDay: { message: 'day must be YYYY-MM-DD.', code: 'BAD_DAY', id: 'ed10cac0-d075-45ea-ba7a-159060967415' },
+		noSuchLearner: { message: 'No such learner.', code: 'NO_SUCH_LEARNER', id: 'dff1d2f9-f6de-4ae3-bf3b-c70e80aa59f8', httpStatusCode: 404 },
 	},
 	res: { type: 'object', optional: false, nullable: false },
 } as const;
@@ -49,9 +58,10 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		tool: { type: 'string', enum: ['prompt', 'progress', 'searchChat', 'wordbook', 'levelMistakes', 'listApps', 'appSpec', 'appCall', 'recentActivity', ...PLAN_TOOLS, 'draftAgentTask'] },
+		tool: { type: 'string', enum: ['prompt', 'progress', 'searchChat', 'wordbook', 'levelMistakes', 'listApps', 'appSpec', 'appCall', 'recentActivity', ...PLAN_TOOLS, 'draftAgentTask', ...ARCHIVE_TOOLS] },
 		secret: { type: 'string', maxLength: 200, nullable: true },
-		learnerId: { type: 'string', format: 'misskey:id' },
+		// every tool but studiedOn
+		learnerId: { type: 'string', format: 'misskey:id', nullable: true },
 		tutorId: { type: 'string', format: 'misskey:id', nullable: true },
 		query: { type: 'string', maxLength: 1000 },
 		levelId: { type: 'string', maxLength: 64, nullable: true },
@@ -99,8 +109,18 @@ export const paramDef = {
 		mock: { type: 'boolean', nullable: true },
 		// 发到我的电脑: the instruction Vibi drafts (draftAgentTask)
 		instruction: { type: 'string', maxLength: 4000, nullable: true },
+		// 学习档案: the learner's day (studiedOn, studyDay) and the next page of studiedOn (its next); a reminder rule, the
+		// learner's words it came from, and the rule to remove
+		day: { type: 'string', maxLength: 10, nullable: true },
+		cursor: { type: 'string', maxLength: 32, nullable: true },
+		rule: { type: 'object', nullable: true },
+		quote: { type: 'string', maxLength: 1000, nullable: true },
+		ruleId: { type: 'string', maxLength: 32, nullable: true },
+		// 学习档案第③步 (2026-11-21): who set the rule (learner said it / momo noticed it; left out = learner) and, for momo, why
+		by: { type: 'string', enum: ['learner', 'momo'], nullable: true },
+		evidence: { type: 'string', maxLength: 1000, nullable: true },
 	},
-	required: ['tool', 'learnerId'],
+	required: ['tool'],
 } as const;
 
 @Injectable()
@@ -111,6 +131,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private lojoAppsService: LojoAppsService,
 		private lojoWordService: LojoWordService,
 		private lojoPlanService: LojoPlanService,
+		private lojoStudyDayService: LojoStudyDayService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			if (!secretOk(ps.secret) && !(me != null && await this.roleService.isAdministrator(me))) throw new ApiError(meta.errors.forbidden);
@@ -118,15 +139,32 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (tutorId == null || !lojoTutorIds().includes(tutorId)) throw new ApiError(meta.errors.noSuchTutor);
 			// A write needs this conversation's turn token: on time, for this learner, who is talking with Vibi. An admin
 			// checking by hand needs none. Refused writes answer like the scheduler does, so Vibi can say why.
-			const writes = (ps.tool !== 'plan' && ([...PLAN_TOOLS, 'draftAgentTask'] as readonly string[]).includes(ps.tool)) || (ps.tool === 'appCall' && ps.method !== 'GET');
+			if (ps.tool === 'studiedOn') {
+				if (!isDay(ps.day)) throw new ApiError(meta.errors.badDay);
+				return await this.lojoStudyDayService.studiedOn(ps.day, ps.cursor ?? null);
+			}
+			if (ps.learnerId == null) throw new ApiError(meta.errors.noLearner);
+			const writes = WRITE_TOOLS.includes(ps.tool) || (ps.tool === 'appCall' && ps.method !== 'GET');
 			if (writes && !(me != null && await this.roleService.isAdministrator(me))) {
 				const why = await this.lojoTutorService.checkTurnToken(ps.turnToken ?? null, ps.learnerId);
 				if (why != null) return { ok: false, reason: why };
 			}
 			const L = ps.learnerId;
 			switch (ps.tool) {
-				case 'plan':
-					return await this.lojoPlanService.vibiPlan(L);
+				case 'studyDay': {
+					if (!isDay(ps.day)) throw new ApiError(meta.errors.badDay);
+					const day = await this.lojoStudyDayService.studyDay(L, ps.day);
+					if (day == null) throw new ApiError(meta.errors.noSuchLearner);
+					return day;
+				}
+				case 'setReminderRule':
+					return await this.lojoTutorService.setReminderRule(L, ps.rule ?? null, ps.quote ?? '', ps.by ?? 'learner', ps.evidence ?? null);
+				case 'removeReminderRule':
+					return await this.lojoTutorService.removeReminderRule(L, ps.ruleId ?? '');
+				case 'plan': {
+					const [plan, reminderRules] = await Promise.all([this.lojoPlanService.vibiPlan(L), this.lojoTutorService.reminderRules(L)]);
+					return { ...plan, reminderRules };
+				}
 				case 'setPlan': {
 					const restDay = ps.restDay != null ? restDayNo(ps.restDay) : undefined;
 					// current 0 = never taken it: the placement week first (需求 第二节「没考过雅思」); left out: what the plan had
@@ -155,8 +193,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					return await this.lojoPlanService.undo(L, 'vibi', { changeId: ps.changeId ?? '' });
 				case 'draftAgentTask':
 					return await this.lojoTutorService.draftAgentTask(L, ps.instruction ?? '');
-				case 'prompt':
-					return await this.lojoTutorService.pilotPrompt(tutorId, ps.learnerId);
+				case 'prompt': {
+					const [prompt, reminderRules] = await Promise.all([this.lojoTutorService.pilotPrompt(tutorId, L), this.lojoTutorService.reminderRules(L)]);
+					return { ...prompt, reminderRules };
+				}
 				case 'progress':
 					return { card: await this.lojoTutorService.progressCard(ps.learnerId) };
 				case 'searchChat':

@@ -23,7 +23,7 @@ Nothing at all without ?from=quest. -->
 <script lang="ts" setup>
 import { computed, nextTick, onActivated, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import type { QuestFrom, QuestSetApp } from '@/lojo/quest-refill.js';
-import { questBackPath, questFrom, questOutcome, retryQuestSet } from '@/lojo/quest-refill.js';
+import { questBackPath, questFrom, questHeartsOff, questOutcome, retryQuestSet } from '@/lojo/quest-refill.js';
 import { useRouter } from '@/router.js';
 
 const props = defineProps<{
@@ -56,7 +56,7 @@ const won = computed(() => outcome.value?.state === 'done' && outcome.value.refi
 const text = computed(() => {
 	if (props.noHeart) return '语法这条路不补心';
 	const o = outcome.value;
-	if (o == null) return '练完一组（至少 10 题、2 分钟）能补 1 颗心';
+	if (o == null) return questHeartsOff() ? '练完一组（至少 10 题、2 分钟）才算数' : '练完一组（至少 10 题、2 分钟）能补 1 颗心';
 	if (o.state === 'pending') return '正在记这一组…';
 	if (o.state === 'failed') return '没连上，这组已经记下，回闯关会再试';
 	return o.text;

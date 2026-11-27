@@ -56,7 +56,15 @@ describe('小程序名册：导入前查格式', () => {
 		expect(appsRosterProblems(file([app({ href: 'https://example.com/' })]))[0]).toContain('/apps/');
 		expect(appsRosterProblems(file([app({ type: 'external', href: 'http://example.com/' })]))[0]).toContain('https://');
 		expect(appsRosterProblems(file([app({ type: 'external', href: '/apps/example/' })]))[0]).toContain('https://');
-		expect(appsRosterProblems(file([app({ type: 'page' })]))[0]).toContain('type');
+		expect(appsRosterProblems(file([app({ type: 'widget' })]))[0]).toContain('type');
+	});
+
+	test('a page of the community itself (练习地图 = /quest?map=practice): a path here, not /apps/ and not another site', () => {
+		expect(appsRosterProblems(file([app({ type: 'page', href: '/quest?map=practice' })]))).toEqual([]);
+		expect(appsRosterProblems(file([app({ type: 'page', href: '/apps/example/' })]))[0]).toContain('page');
+		expect(appsRosterProblems(file([app({ type: 'page', href: 'https://example.com/' })]))[0]).toContain('page');
+		expect(appsRosterProblems(file([app({ type: 'page', href: '//example.com/' })]))[0]).toContain('page');
+		expect(appsRosterProblems(file([app({ type: 'page', href: '/quest map' })]))[0]).toContain('page');
 	});
 
 	test('the launcher needs a name, an icon, a yes/no for visible and the four parts of the intro', () => {

@@ -3585,6 +3585,60 @@ export type paths = {
          */
         post: operations['lojo___quest___content-versions'];
     };
+    '/lojo/quest/ladder-read-done': {
+        /**
+         * lojo/quest/ladder-read-done
+         * @description Reading only: on the day of a failed exam, the learner says they finished one graded reading article (off this site), which allows 1 more exam that day.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         */
+        post: operations['lojo___quest___ladder-read-done'];
+    };
+    '/lojo/quest/ladder-save': {
+        /**
+         * lojo/quest/ladder-save
+         * @description Saves the answers so far and where the recording is (seconds), so an exam can be carried on after the page is closed. vocab picks: 0-3 = option chosen, -1 = 不认识, -2 = not answered.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         */
+        post: operations['lojo___quest___ladder-save'];
+    };
+    '/lojo/quest/ladder-show': {
+        /**
+         * lojo/quest/ladder-show
+         * @description The new 闯关 (段位考场): listening, reading and vocab lines with the band reached, what can be taken today, waiting days, today's exam chances (5 a day across the lines) and any exam left open. on: false when the server switch LOJO_LADDER is off.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['lojo___quest___ladder-show'];
+    };
+    '/lojo/quest/ladder-skip-day': {
+        /**
+         * lojo/quest/ladder-skip-day
+         * @description Moves this learner's 今天 one day on, to try the next-day retest and the waiting days. Only for the usernames in the server switch LOJO_LADDER_SKIP_DAY.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         */
+        post: operations['lojo___quest___ladder-skip-day'];
+    };
+    '/lojo/quest/ladder-start': {
+        /**
+         * lojo/quest/ladder-start
+         * @description Starts an exam on a line (uses 1 of today's 5 chances) and hands out an unseen paper; an exam left open on that line (page closed, refreshed, offline) is handed back instead, at no cost. Answers are not included.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         */
+        post: operations['lojo___quest___ladder-start'];
+    };
+    '/lojo/quest/ladder-submit': {
+        /**
+         * lojo/quest/ladder-submit
+         * @description Hands in an exam (交卷, or 退出 which also hands in): marked on the answers given, or the saved ones when none are sent. Returns the marking with answers and the original text, what it means for the band (half a badge, up a band, or failed and how long to wait) and the line views.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         */
+        post: operations['lojo___quest___ladder-submit'];
+    };
     '/lojo/quest/news': {
         /**
          * lojo/quest/news
@@ -3738,6 +3792,33 @@ export type paths = {
          */
         post: operations['lojo___quest___trial-start'];
     };
+    '/lojo/tutor/archive/delete': {
+        /**
+         * lojo/tutor/archive/delete
+         * @description 忘掉 one line of my 学习档案 at once. itemId: a line's id (goal.exam, topic.fav_book…), or rule.<ruleId> for one of my reminder rules. undo: send it to lojo/tutor/archive/restore within 60 seconds to put the line back.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         */
+        post: operations['lojo___tutor___archive___delete'];
+    };
+    '/lojo/tutor/archive/restore': {
+        /**
+         * lojo/tutor/archive/restore
+         * @description 撤销 a 忘掉 in my 学习档案: the line goes back as it was. reason when not: expired (after 60 seconds), unknown, taken (something new was written in its place meanwhile) or unavailable.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         */
+        post: operations['lojo___tutor___archive___restore'];
+    };
+    '/lojo/tutor/archive/show': {
+        /**
+         * lojo/tutor/archive/show
+         * @description My 学习档案 (the 档案 tab of the chat with Momo, contracts/archive.md): what Momo remembers about me with where each line came from, what I had her forget, her change log, per subject how it goes, topics, the last 14 days and this week; plus my scores per subject (the same as the task page; vocabulary and grammar from the gates) as subjects and my reminder rules as rules. available false: my replies do not come from Momo (no tab). ok false: Momo could not be reached or answered wrongly; the page says it cannot open now.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['lojo___tutor___archive___show'];
+    };
     '/lojo/tutor/ids': {
         /**
          * lojo/tutor/ids
@@ -3786,7 +3867,7 @@ export type paths = {
     '/lojo/tutor/pilot-tool': {
         /**
          * lojo/tutor/pilot-tool
-         * @description Mia on Mastra: Mia's fixed prompt, the progress card, keyword search of the learner's chat with Mia, their wordbook, the mistakes of a quest level, the mini app tools (listApps, appSpec, appCall, recentActivity: 小程序搬出社区, 2026-11-12), and the task tab tools (plan, setPlan, addTask, moveTask, setStatus, planWeek, replanFromToday, undo: 私信任务标签, 2026-11-15; recordScore: 学习计划第一版, 2026-11-20; the writes need the turn token sent with /chat or /event), and draftAgentTask (发到我的电脑, 2026-11-15: a card the learner sends from their own browser; needs the turn token too). 第 6 步 (2026-11-17): listApps takes query/category and searches the launcher's roster; appCall with a method other than GET (and a body) asks for a write the learner confirms on a card under the reply (needs the turn token). Needs the shared secret, or an admin.
+         * @description Mia on Mastra: Mia's fixed prompt, the progress card, keyword search of the learner's chat with Mia, their wordbook, the mistakes of a quest level, the mini app tools (listApps, appSpec, appCall, recentActivity: 小程序搬出社区, 2026-11-12), and the task tab tools (plan, setPlan, addTask, moveTask, setStatus, planWeek, replanFromToday, undo: 私信任务标签, 2026-11-15; recordScore: 学习计划第一版, 2026-11-20; the writes need the turn token sent with /chat or /event), 学习档案 (2026-11-20: studiedOn and studyDay read; setReminderRule and removeReminderRule write and need the turn token; plan and prompt carry reminderRules; 2026-11-21: studyDay answers 404 NO_SUCH_LEARNER for an unknown learner and its plan has todo (today) and minutes; rules take days, by and evidence, and a slot the learner took a Momo rule out of refuses by=momo with learner_removed), and draftAgentTask (发到我的电脑, 2026-11-15: a card the learner sends from their own browser; needs the turn token too). 第 6 步 (2026-11-17): listApps takes query/category and searches the launcher's roster; appCall with a method other than GET (and a body) asks for a write the learner confirms on a card under the reply (needs the turn token). Needs the shared secret, or an admin.
          *
          *     **Credential required**: *No*
          */
@@ -3795,7 +3876,7 @@ export type paths = {
     '/lojo/tutor/plan-poke': {
         /**
          * lojo/tutor/plan-poke
-         * @description Have the AI tutor send one of the study-plan messages to a learner now (for trying it out).
+         * @description Have the AI tutor send one of the study-plan messages, or the evening or weekly review, to a learner now (for trying it out).
          *
          *     **Credential required**: *Yes* / **Permission**: *write:admin:meta*
          */
@@ -35814,6 +35895,443 @@ export interface operations {
             };
         };
     };
+    'lojo___quest___ladder-read-done': {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': Record<string, never>;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'lojo___quest___ladder-save': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    attemptId: string;
+                    answers?: {
+                        n: number;
+                        value: string;
+                    }[];
+                    picks?: number[];
+                    pos?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': Record<string, never>;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'lojo___quest___ladder-show': {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': Record<string, never>;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'lojo___quest___ladder-skip-day': {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': Record<string, never>;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'lojo___quest___ladder-start': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @enum {string} */
+                    line: 'listening' | 'reading' | 'vocab';
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': Record<string, never>;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'lojo___quest___ladder-submit': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    attemptId: string;
+                    answers?: {
+                        n: number;
+                        value: string;
+                    }[];
+                    picks?: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': Record<string, never>;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     lojo___quest___news: {
         requestBody: {
             content: {
@@ -37058,6 +37576,228 @@ export interface operations {
             };
         };
     };
+    lojo___tutor___archive___delete: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    itemId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        ok: boolean;
+                        undo?: string;
+                        reason?: string;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    lojo___tutor___archive___restore: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    undo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        ok: boolean;
+                        reason?: string;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    lojo___tutor___archive___show: {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': Record<string, never>;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     lojo___tutor___ids: {
         responses: {
             /** @description OK (with results) */
@@ -37414,10 +38154,10 @@ export interface operations {
             content: {
                 'application/json': {
                     /** @enum {string} */
-                    tool: 'prompt' | 'progress' | 'searchChat' | 'wordbook' | 'levelMistakes' | 'listApps' | 'appSpec' | 'appCall' | 'recentActivity' | 'plan' | 'setPlan' | 'addTask' | 'moveTask' | 'setStatus' | 'planWeek' | 'replanFromToday' | 'undo' | 'recordScore' | 'draftAgentTask';
+                    tool: 'prompt' | 'progress' | 'searchChat' | 'wordbook' | 'levelMistakes' | 'listApps' | 'appSpec' | 'appCall' | 'recentActivity' | 'plan' | 'setPlan' | 'addTask' | 'moveTask' | 'setStatus' | 'planWeek' | 'replanFromToday' | 'undo' | 'recordScore' | 'draftAgentTask' | 'studiedOn' | 'studyDay' | 'setReminderRule' | 'removeReminderRule';
                     secret?: string | null;
                     /** Format: misskey:id */
-                    learnerId: string;
+                    learnerId?: string | null;
                     /** Format: misskey:id */
                     tutorId?: string | null;
                     query?: string;
@@ -37481,6 +38221,14 @@ export interface operations {
                     skill?: 'listening' | 'reading' | 'writing' | 'speaking' | 'vocab' | 'grammar' | 'mixed' | null;
                     mock?: boolean | null;
                     instruction?: string | null;
+                    day?: string | null;
+                    cursor?: string | null;
+                    rule?: Record<string, never> | null;
+                    quote?: string | null;
+                    ruleId?: string | null;
+                    /** @enum {string|null} */
+                    by?: 'learner' | 'momo' | null;
+                    evidence?: string | null;
                 };
             };
         };
@@ -37548,7 +38296,7 @@ export interface operations {
                     /** Format: misskey:id */
                     userId: string;
                     /** @enum {string} */
-                    kind: 'weekPlanned' | 'overdue' | 'replanOffer';
+                    kind: 'weekPlanned' | 'overdue' | 'replanOffer' | 'evening_review' | 'weekly_review';
                 };
             };
         };

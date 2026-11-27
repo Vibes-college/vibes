@@ -43,7 +43,8 @@ export class MiLojoGateAttempt {
 	@Column('varchar', { length: 32 })
 	public course: string;
 
-	// 'gate', or 'placement' for a part of a line's placement test (station 'placement-1')
+	// 'gate', 'placement' for a part of a line's placement test (station 'placement-1'), or 'ladder' for an exam of
+	// 闯关新样子 (LojoLadderService; not counted on the old map)
 	@Column('varchar', { length: 16 })
 	public kind: string;
 

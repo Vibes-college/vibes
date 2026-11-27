@@ -62,6 +62,11 @@ export function learnTabPath(fullPath: string): string | null {
 	return m ? `/@${m[1]}/learn${m[2] != null && m[2] !== 'index' ? `?work=${m[2]}` : ''}` : null;
 }
 
+/** A page of the community itself from the 小程序 launcher (练习地图 /quest?map=practice, 2026-11-21): opened in place. */
+export function openCommunityPage(path: string): void {
+	mainRouter.pushByPath(path);
+}
+
 export function openAppOverlay(target: string): void {
 	const src = miniAppTarget(target);
 	if (src == null) {

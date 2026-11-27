@@ -50,6 +50,16 @@ describe('chat turns for the model', () => {
 		expect(turns).toEqual([{ role: 'assistant', content: JSON.stringify({ messages: ['Try again'], voice: false }) }]);
 	});
 
+	test('for Momo (学习档案, 2026-11-21): the learner\'s turns carry each message\'s id and text, as they were before merging', () => {
+		const turns = tutorChatTurns(T, [msg('1', L, 'hi'), msg('2', L, '👉 only a link'), msg('3', L, null, 'f1'), msg('4', T, 'Hello!'), msg('5', L, 'fine\n👉 x')], { ids: true });
+		expect(turns).toEqual([
+			{ role: 'user', content: 'hi\n(sent a file)', msgs: [{ id: '1', text: 'hi' }, { id: '3', text: '(sent a file)' }] },
+			{ role: 'assistant', content: JSON.stringify({ messages: ['Hello!'], voice: false }) },
+			{ role: 'user', content: 'fine', msgs: [{ id: '5', text: 'fine' }] },
+		]);
+		expect(tutorChatTurns(T, [msg('1', L, 'hi')])).toEqual([{ role: 'user', content: 'hi' }]);
+	});
+
 	test('a learner\'s away-looking text and a file without text are kept', () => {
 		const turns = tutorChatTurns(T, [msg('1', L, 'Vibi 这会儿不在线?'), msg('2', L, null, 'f1'), msg('3', L, null)]);
 		expect(turns).toEqual([{ role: 'user', content: 'Vibi 这会儿不在线?\n(sent a file)' }]);

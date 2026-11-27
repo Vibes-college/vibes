@@ -616,6 +616,15 @@ import type {
 	LojoQuestContentRollbackRequest,
 	LojoQuestContentRollbackResponse,
 	LojoQuestContentVersionsResponse,
+	LojoQuestLadderReadDoneResponse,
+	LojoQuestLadderSaveRequest,
+	LojoQuestLadderSaveResponse,
+	LojoQuestLadderShowResponse,
+	LojoQuestLadderSkipDayResponse,
+	LojoQuestLadderStartRequest,
+	LojoQuestLadderStartResponse,
+	LojoQuestLadderSubmitRequest,
+	LojoQuestLadderSubmitResponse,
 	LojoQuestNewsRequest,
 	LojoQuestNewsResponse,
 	LojoQuestPlacementDismissResponse,
@@ -646,6 +655,11 @@ import type {
 	LojoQuestTrialShowRequest,
 	LojoQuestTrialShowResponse,
 	LojoQuestTrialStartResponse,
+	LojoTutorArchiveDeleteRequest,
+	LojoTutorArchiveDeleteResponse,
+	LojoTutorArchiveRestoreRequest,
+	LojoTutorArchiveRestoreResponse,
+	LojoTutorArchiveShowResponse,
 	LojoTutorIdsResponse,
 	LojoTutorModeShowResponse,
 	LojoTutorModeUpdateRequest,
@@ -1251,6 +1265,12 @@ export type Endpoints = {
 	'lojo/quest/content-import': { req: LojoQuestContentImportRequest; res: LojoQuestContentImportResponse };
 	'lojo/quest/content-rollback': { req: LojoQuestContentRollbackRequest; res: LojoQuestContentRollbackResponse };
 	'lojo/quest/content-versions': { req: EmptyRequest; res: LojoQuestContentVersionsResponse };
+	'lojo/quest/ladder-read-done': { req: EmptyRequest; res: LojoQuestLadderReadDoneResponse };
+	'lojo/quest/ladder-save': { req: LojoQuestLadderSaveRequest; res: LojoQuestLadderSaveResponse };
+	'lojo/quest/ladder-show': { req: EmptyRequest; res: LojoQuestLadderShowResponse };
+	'lojo/quest/ladder-skip-day': { req: EmptyRequest; res: LojoQuestLadderSkipDayResponse };
+	'lojo/quest/ladder-start': { req: LojoQuestLadderStartRequest; res: LojoQuestLadderStartResponse };
+	'lojo/quest/ladder-submit': { req: LojoQuestLadderSubmitRequest; res: LojoQuestLadderSubmitResponse };
 	'lojo/quest/news': { req: LojoQuestNewsRequest; res: LojoQuestNewsResponse };
 	'lojo/quest/placement-dismiss': { req: EmptyRequest; res: LojoQuestPlacementDismissResponse };
 	'lojo/quest/placement-finish': { req: LojoQuestPlacementFinishRequest; res: LojoQuestPlacementFinishResponse };
@@ -1268,6 +1288,9 @@ export type Endpoints = {
 	'lojo/quest/trial-claim': { req: LojoQuestTrialClaimRequest; res: LojoQuestTrialClaimResponse };
 	'lojo/quest/trial-show': { req: LojoQuestTrialShowRequest; res: LojoQuestTrialShowResponse };
 	'lojo/quest/trial-start': { req: EmptyRequest; res: LojoQuestTrialStartResponse };
+	'lojo/tutor/archive/delete': { req: LojoTutorArchiveDeleteRequest; res: LojoTutorArchiveDeleteResponse };
+	'lojo/tutor/archive/restore': { req: LojoTutorArchiveRestoreRequest; res: LojoTutorArchiveRestoreResponse };
+	'lojo/tutor/archive/show': { req: EmptyRequest; res: LojoTutorArchiveShowResponse };
 	'lojo/tutor/ids': { req: EmptyRequest; res: LojoTutorIdsResponse };
 	'lojo/tutor/mode/show': { req: EmptyRequest; res: LojoTutorModeShowResponse };
 	'lojo/tutor/mode/update': { req: LojoTutorModeUpdateRequest; res: LojoTutorModeUpdateResponse };

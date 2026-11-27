@@ -10,6 +10,7 @@
 // system files.
 import { agentText } from './agent.js';
 import { appActionText } from './appAction.js';
+import { archiveText } from './archive.js';
 import { chatText } from './chat.js';
 import { learnText } from './learn.js';
 import { miniAppsText } from './miniapps.js';
@@ -24,6 +25,7 @@ import { vibiText } from './vibi.js';
 export const vt = {
 	agent: agentText,
 	appAction: appActionText,
+	archive: archiveText,
 	chat: chatText,
 	learn: learnText,
 	miniapps: miniAppsText,

@@ -120,12 +120,14 @@ export function useRecording() {
 		a.play().catch(() => { /* only unlocking */ });
 	}
 
-	function play(url: string, total: number): void {
+	// startAt: a 闯关 exam picked up again after the page was closed (seconds already heard); the one pass goes on from there.
+	function play(url: string, total: number, startAt = 0): void {
 		const a = audio();
 		armed = true;
-		resumeAt = null;
+		const from = Number.isFinite(startAt) && startAt > 0 ? startAt : 0;
+		resumeAt = from > 0 ? from : null;
 		settling = false;
-		position.value = 0;
+		position.value = from;
 		duration.value = Number.isFinite(total) && total > 0 ? total : Number.NaN;
 		buffering.value = false;
 		blocked.value = false;

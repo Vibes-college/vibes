@@ -8,7 +8,7 @@ import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { promisify } from 'node:util';
 import { Inject, Injectable } from '@nestjs/common';
-import { DataSource, IsNull } from 'typeorm';
+import { DataSource, In, IsNull } from 'typeorm';
 import * as Redis from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
@@ -27,6 +27,7 @@ import { createTemp } from '@/misc/create-temp.js';
 import { PEER_DAYS, adultBirthday, answersOf, gateOf, gateProfileText, gateProgress, lineOf, markSet, paperOf, pickSet, placedStation, placementOf, publicGroups, publicPassage, setsFor, weakTags } from '@/misc/lojo-gates.js';
 import type { GateAttemptFact, GateCourse, GateItemResult, GatePlacementPath, GateSet } from '@/misc/lojo-gates.js';
 import { lojoTutorIds } from '@/misc/lojo-tutor.js';
+import { lineLevel } from '@/misc/lojo-tutor-archive.js';
 import { ApiError } from '@/server/api/error.js';
 import { lojoEnglishErrors, lojoGateErrors } from '@/server/api/lojo-schemas.js';
 import type Logger from '@/logger.js';
@@ -128,8 +129,9 @@ export class LojoGateService {
 		};
 	}
 
+	// 闯关新样子的考试（kind 'ladder'）不算旧地图上的站：练习地图只看自己的
 	private async progressOf(userId: string, course: GateCourse) {
-		return gateProgress(course, (await this.attempts(userId, course.id)).map(a => this.fact(a)));
+		return gateProgress(course, (await this.attempts(userId, course.id)).filter(a => a.kind !== 'ladder').map(a => this.fact(a)));
 	}
 
 	public async progress(userId: string, courseId: string) {
@@ -143,6 +145,13 @@ export class LojoGateService {
 			stations: p.stations.map(s => ({ ...s, passedAt: s.passedAt?.toISOString() ?? null })),
 			last: p.last ? { station: p.last.station, at: p.last.at.toISOString() } : null,
 		};
+	}
+
+	// 学习档案 B: the furthest passed station on each of the given lines (e.g. the vocabulary line: "5.2"), null when none.
+	public async lineLevels(userId: string, courseId: string, lines: number[]): Promise<Map<number, string | null>> {
+		const course = await this.course(courseId);
+		const stations = course == null ? [] : (await this.progressOf(userId, course)).stations;
+		return new Map(lines.map(n => [n, lineLevel(stations, n)]));
 	}
 
 	/* ---------- 同路人: who else is at a gate ---------- */
@@ -211,9 +220,31 @@ export class LojoGateService {
 		return this.hand(userId, courseId, 'placement', placement.stages[path], { stage: path, after: first.id });
 	}
 
+	/* ---------- 闯关新样子（LojoLadderService）：一场考试用这里的卷子、放音和判分 ---------- */
+
+	// 这几套题这个人做过的（哪种考法都算），挑卷时先给没见过的，都见过就给最早做的那套（pickSet）
+	public async seen(userId: string, courseId: string, setIds: string[]): Promise<{ setId: string; startedAt: Date }[]> {
+		if (setIds.length === 0) return [];
+		return this.db.getRepository(MiLojoGateAttempt).find({ where: { userId, course: courseId, setId: In(setIds) }, select: { setId: true, startedAt: true } });
+	}
+
+	public handLadder(userId: string, courseId: string, set: GateSet) {
+		return this.hand(userId, courseId, 'ladder', set, {});
+	}
+
+	// 关了页面、断网回来：同一张卷再给一次（不新开一场）。没有这场、或者这套题后来被导入拿掉了：null
+	public async paperAgain(userId: string, attemptId: string) {
+		const attempt = await this.db.getRepository(MiLojoGateAttempt).findOneBy({ id: attemptId, userId });
+		const course = attempt ? await this.course(attempt.course) : null;
+		const set = attempt && course ? paperOf(course, attempt.setId) : null;
+		if (attempt == null || set == null) return null;
+		const [audio, words] = await Promise.all([this.audioFor(set), this.wordAudio(set)]);
+		return this.paperOut(attempt.id, attempt.course, set, attempt.startedAt, audio, words, attempt.data.stage);
+	}
+
 	// Hands out one paper: makes its recording and the words of its spell questions first (a failed synthesis costs the
 	// learner nothing), then writes the attempt.
-	private async hand(userId: string, courseId: string, kind: 'gate' | 'placement', set: GateSet, data: { stage?: string; after?: string }) {
+	private async hand(userId: string, courseId: string, kind: 'gate' | 'placement' | 'ladder', set: GateSet, data: { stage?: string; after?: string }) {
 		const [audio, words] = await Promise.all([this.audioFor(set), this.wordAudio(set)]);
 		const startedAt = new Date();
 		const id = this.idService.gen(startedAt.getTime());
@@ -221,20 +252,26 @@ export class LojoGateService {
 			id, userId, course: courseId, kind, station: set.station, setId: set.id, score: null, total: set.total,
 			passed: null, startedAt, submittedAt: null, data: { lines: set.lines, ...data },
 		});
+		return this.paperOut(id, courseId, set, startedAt, audio, words, data.stage);
+	}
+
+	private paperOut(id: string, courseId: string, set: GateSet, startedAt: Date, audio: GateAudio | null, words: Map<number, string>, stage: string | undefined) {
 		return {
 			attemptId: id, course: courseId, station: set.station, set: set.set, band: set.band, part: set.part,
 			pass: set.pass, total: set.total, startedAt: startedAt.toISOString(), audio,
 			// reading: the passage (without where the answers are) and the minutes for the reading questions
 			passage: publicPassage(set), time: set.time ?? null,
 			groups: publicGroups(set, name => name, words),
-			stage: (data.stage ?? null) as 'first' | 'high' | 'low' | null,
+			stage: (stage ?? null) as 'first' | 'high' | 'low' | null,
 		};
 	}
 
-	public async submit(userId: string, attemptId: string, answers: { n: number; value: string }[]) {
+	// ladder: handed in by LojoLadderService. A 闯关新样子 paper is not handed in through lojo/gates/submit, so the
+	// 段位 rules (two rounds, waiting days) cannot be skipped.
+	public async submit(userId: string, attemptId: string, answers: { n: number; value: string }[], opts: { ladder?: boolean } = {}) {
 		const repo = this.db.getRepository(MiLojoGateAttempt);
 		const attempt = await repo.findOneBy({ id: attemptId, userId });
-		if (attempt == null) throw new ApiError(lojoGateErrors.noSuchAttempt);
+		if (attempt == null || (attempt.kind === 'ladder') !== (opts.ladder === true)) throw new ApiError(lojoGateErrors.noSuchAttempt);
 		const course = await this.course(attempt.course);
 		const set = course ? paperOf(course, attempt.setId) : null;
 		// The set was taken out by a later import: there is nothing left to mark it against.
@@ -244,7 +281,7 @@ export class LojoGateService {
 		const before = await this.progressOf(userId, course);
 		const marked = markSet(set, answersOf(set, answers));
 		// A placement test is not passed or failed; its second part decides where the learner starts.
-		const passed = attempt.kind === 'gate' ? marked.score >= set.pass : null;
+		const passed = attempt.kind === 'gate' || attempt.kind === 'ladder' ? marked.score >= set.pass : null;
 		const placed: { placedAt?: string; firstScore?: number; firstTotal?: number } = {};
 		if (attempt.kind === 'placement' && attempt.data.after != null) {
 			const placement = placementOf(course, attempt.data.lines[0]);
@@ -290,7 +327,7 @@ export class LojoGateService {
 		return {
 			attemptId: attempt.id, course: course.id, station: attempt.station, set: set.set, band: set.band,
 			score, total: attempt.total, pass: set.pass, passed: !!attempt.passed,
-			missing: attempt.kind === 'gate' ? Math.max(0, set.pass - score) : 0,
+			missing: attempt.kind !== 'placement' ? Math.max(0, set.pass - score) : 0,
 			durationMs: attempt.submittedAt ? attempt.submittedAt.getTime() - attempt.startedAt.getTime() : 0,
 			items: d.items ?? [], weak: d.weak ?? [], script: set.script, passage: set.passage ?? null,
 			failStreak: here?.failStreak ?? 0, unlocked, next: next === attempt.station ? null : next,
@@ -309,7 +346,8 @@ export class LojoGateService {
 
 	// Where the learner is on each route map with gates, for the tutor's system prompt; null if they never tried one.
 	public async profileText(userId: string): Promise<string | null> {
-		const rows = await this.db.getRepository(MiLojoGateAttempt).find({ where: { userId }, order: { id: 'ASC' } });
+		// the old route map only; 闯关新样子's exams (kind 'ladder') are not stations passed on it
+		const rows = (await this.db.getRepository(MiLojoGateAttempt).find({ where: { userId }, order: { id: 'ASC' } })).filter(r => r.kind !== 'ladder');
 		const out: string[] = [];
 		for (const courseId of [...new Set(rows.map(r => r.course))]) {
 			const course = await this.course(courseId);

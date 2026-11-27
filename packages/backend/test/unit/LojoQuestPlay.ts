@@ -378,6 +378,12 @@ describe('闯关扣心', () => {
 		expect(questAfterAnswer({ mode: 'boss', rules: BOSS, grade: 'right', hearts: 0, answers: [{ correct: true }], total: 6 })).toMatchObject({ outOfHearts: false, ended: null });
 	});
 
+	test('练习地图（闯关新样子开着，heartCost 0，2026-11-21）：Boss 不会因为没心输掉，只按错几题算', () => {
+		const free = { ...BOSS, heartCost: 0 };
+		expect(questAfterAnswer({ mode: 'boss', rules: free, grade: 'wrong', hearts: 0, answers: [{ correct: true }, { correct: false }], total: 6 })).toMatchObject({ outOfHearts: false, heartLost: false, hearts: 0, ended: null });
+		expect(play('boss', free, 'RRW', 1)).toMatchObject({ ended: null, outOfHearts: false, hearts: 1 });
+	});
+
 	const timed = (over: Partial<QuestTimed> = {}) => ({ timeoutHeartCost: 1, heartPerUnanswered: 1, maxHeartsPerTry: 3, ...over });
 	test('限时关时间到：普通关一共扣 timeoutHeartCost 颗', () => {
 		expect(questTimeoutLoss({ mode: 'level', heartCost: 1, timed: timed(), left: 3, wrongBefore: 1, hearts: 5 })).toBe(1);

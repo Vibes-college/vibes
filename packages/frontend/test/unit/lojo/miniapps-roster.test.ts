@@ -11,7 +11,11 @@ const api = vi.fn();
 const opened: string[] = [];
 const seen = new Set<string>();
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: (...args: unknown[]) => api(...args) }));
-vi.mock('@/lojo/app-overlay.js', () => ({ openAppOverlay: (href: string) => { opened.push(href); } }));
+const pushed: string[] = [];
+vi.mock('@/lojo/app-overlay.js', () => ({
+	openAppOverlay: (href: string) => { opened.push(href); },
+	openCommunityPage: (path: string) => { pushed.push(path); },
+}));
 vi.mock('@/lojo/miniapps/state.js', () => ({ hasSeenMiniApp: (id: string) => seen.has(id) }));
 
 const app = (id: string, o: Record<string, unknown> = {}) => ({
@@ -133,5 +137,16 @@ describe('the 小程序 launcher reads the roster from the server', () => {
 		expect(r.miniAppHref('zzz')).toBeNull();
 		expect(r.miniAppNameAt('/apps/example-a/list?x=1')).toBe('示例 example-a');
 		expect(r.miniAppNameAt('/apps/other/')).toBeNull();
+	});
+
+	it('练习地图 (roster type page, 2026-11-21) opens the community page in place, not in the overlay', async () => {
+		const r = await fresh();
+		opened.length = 0;
+		pushed.length = 0;
+		r.setMiniApps(r.rosterApps({ apps: [app('example-map', { type: 'page', href: '/quest?map=practice' }), app('example-a')] })!);
+		r.openMiniApp(r.miniApps.value[0]);
+		r.openMiniApp(r.miniApps.value[1]);
+		expect(pushed).toEqual(['/quest?map=practice']);
+		expect(opened).toEqual(['/apps/example-a/']);
 	});
 });

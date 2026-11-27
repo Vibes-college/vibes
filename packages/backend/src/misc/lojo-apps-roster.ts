@@ -23,8 +23,9 @@ export const APPS_ROSTER_RULES = {
 	maxTag: 20,
 } as const;
 
-/** server: its own container at /apps/<id>/; static: files served at /apps/<id>/…; external: another site */
-export const APPS_ROSTER_TYPES = ['server', 'static', 'external'] as const;
+/** server: its own container at /apps/<id>/; static: files served at /apps/<id>/…; external: another site;
+ * page: a page of the community itself, opened in place (练习地图 = /quest?map=practice, 2026-11-21) */
+export const APPS_ROSTER_TYPES = ['server', 'static', 'external', 'page'] as const;
 
 export type AppsRosterEntry = {
 	id: string;
@@ -64,6 +65,7 @@ function hrefProblem(type: unknown, href: unknown): string | null {
 			return 'external 的 href 要是 https:// 开头的完整地址';
 		}
 	}
+	if (type === 'page') return /^\/(?!\/|apps\/)\S*$/.test(href) ? null : 'page 的 href 要是社区自己的地址（/ 开头，比如 /quest?map=practice；不是 /apps/、也不是别的网站）';
 	return /^\/apps\/[a-z0-9-]+\/\S*$/.test(href) ? null : 'server、static 的 href 要是 /apps/<名字>/ 开头';
 }
 

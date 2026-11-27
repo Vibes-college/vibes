@@ -25,8 +25,17 @@ import type { QuestRoute, RouteSkill, RouteView } from '@/misc/lojo-quest-route.
 import type { QuestChapter, QuestNode, QuestQuestion } from '@/misc/lojo-quest-types.js';
 import type { MiLojoQuestAttempt, MiLojoQuestLevel, MiLojoQuestLog } from '@/models/LojoQuest.js';
 
+// 闯关新样子开着时（2026-11-21），旧地图成了「练习地图」：做题不扣心、也不要心。开关是服务器的 LOJO_LADDER，LojoLadderService 启动时设好。
+let practiceOnly = false;
+export function setQuestPracticeOnly(on: boolean): void {
+	practiceOnly = on;
+}
+export const questPracticeOnly = () => practiceOnly;
 // need / maxWrong / total / heart cost of a try, from the node's chapter (misc/lojo-quest-play.ts)
-export const questTryRules = (node: QuestNode, mode: QuestMode) => questRulesOf(node, mode, questChapterOf(node.ch).rules);
+export const questTryRules = (node: QuestNode, mode: QuestMode) => {
+	const rules = questRulesOf(node, mode, questChapterOf(node.ch).rules);
+	return practiceOnly ? { ...rules, heartCost: 0 } : rules;
+};
 
 // 限时关（第四章 4-6、Boss）：回测不限时
 export const questTimedOf = (node: QuestNode, mode: QuestMode) => (mode === 'retest' ? null : node.timed);

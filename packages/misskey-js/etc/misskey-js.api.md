@@ -2161,6 +2161,15 @@ declare namespace entities {
         LojoQuestContentRollbackRequest,
         LojoQuestContentRollbackResponse,
         LojoQuestContentVersionsResponse,
+        LojoQuestLadderReadDoneResponse,
+        LojoQuestLadderSaveRequest,
+        LojoQuestLadderSaveResponse,
+        LojoQuestLadderShowResponse,
+        LojoQuestLadderSkipDayResponse,
+        LojoQuestLadderStartRequest,
+        LojoQuestLadderStartResponse,
+        LojoQuestLadderSubmitRequest,
+        LojoQuestLadderSubmitResponse,
         LojoQuestNewsRequest,
         LojoQuestNewsResponse,
         LojoQuestPlacementDismissResponse,
@@ -2191,6 +2200,11 @@ declare namespace entities {
         LojoQuestTrialShowRequest,
         LojoQuestTrialShowResponse,
         LojoQuestTrialStartResponse,
+        LojoTutorArchiveDeleteRequest,
+        LojoTutorArchiveDeleteResponse,
+        LojoTutorArchiveRestoreRequest,
+        LojoTutorArchiveRestoreResponse,
+        LojoTutorArchiveShowResponse,
         LojoTutorIdsResponse,
         LojoTutorModeShowResponse,
         LojoTutorModeUpdateRequest,
@@ -3449,6 +3463,33 @@ type LojoQuestContentRollbackResponse = operations['lojo___quest___content-rollb
 type LojoQuestContentVersionsResponse = operations['lojo___quest___content-versions']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type LojoQuestLadderReadDoneResponse = operations['lojo___quest___ladder-read-done']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type LojoQuestLadderSaveRequest = operations['lojo___quest___ladder-save']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type LojoQuestLadderSaveResponse = operations['lojo___quest___ladder-save']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type LojoQuestLadderShowResponse = operations['lojo___quest___ladder-show']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type LojoQuestLadderSkipDayResponse = operations['lojo___quest___ladder-skip-day']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type LojoQuestLadderStartRequest = operations['lojo___quest___ladder-start']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type LojoQuestLadderStartResponse = operations['lojo___quest___ladder-start']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type LojoQuestLadderSubmitRequest = operations['lojo___quest___ladder-submit']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type LojoQuestLadderSubmitResponse = operations['lojo___quest___ladder-submit']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type LojoQuestNewsRequest = operations['lojo___quest___news']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -3537,6 +3578,21 @@ type LojoQuestTrialShowResponse = operations['lojo___quest___trial-show']['respo
 
 // @public (undocumented)
 type LojoQuestTrialStartResponse = operations['lojo___quest___trial-start']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type LojoTutorArchiveDeleteRequest = operations['lojo___tutor___archive___delete']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type LojoTutorArchiveDeleteResponse = operations['lojo___tutor___archive___delete']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type LojoTutorArchiveRestoreRequest = operations['lojo___tutor___archive___restore']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type LojoTutorArchiveRestoreResponse = operations['lojo___tutor___archive___restore']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type LojoTutorArchiveShowResponse = operations['lojo___tutor___archive___show']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type LojoTutorIdsResponse = operations['lojo___tutor___ids']['responses']['200']['content']['application/json'];

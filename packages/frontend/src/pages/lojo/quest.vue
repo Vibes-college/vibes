@@ -57,6 +57,8 @@ import { DI } from '@/di.js';
 const props = defineProps<{
 	book?: string;
 	level?: string;
+	// 'practice': 练习地图 (the old chapter map, no hearts) from 小程序; otherwise the road (闯关新样子, 2026-11-21)
+	map?: string;
 }>();
 
 const router = useRouter();
@@ -120,7 +122,7 @@ const instant: Instant | null = (() => {
 	const it = w.vibesQuestInstant;
 	if (it == null || it.taken || !it.frame.isConnected || window.location.pathname !== '/quest') return null;
 	const q = new URLSearchParams(it.search);
-	if ((q.get('book') ?? undefined) !== props.book || (q.get('level') ?? undefined) !== props.level) return null;
+	if ((q.get('book') ?? undefined) !== props.book || (q.get('level') ?? undefined) !== props.level || (q.get('map') ?? undefined) !== props.map) return null;
 	it.taken = true;
 	return it;
 })();
@@ -218,12 +220,14 @@ const src = (w.vibesQuestFrame ?? '/lojo-assets/quest/index.html?v=3') + (screen
 type Bridge = {
 	api: (endpoint: string, params?: Record<string, unknown>) => Promise<unknown>;
 	go: (path: string) => void;
-	query: { book?: string; level?: string; from?: string };
+	query: { book?: string; level?: string; from?: string; map?: string };
 	ready?: () => void;
 	// 收起 / 叫回社区底栏；底栏能收（手机上）才返回 true
 	chrome?: (hidden: boolean) => boolean;
 	// 游戏放上来：底栏收起或回来（包括社区自己叫回，比如转屏）时告诉它
 	onChrome?: (hidden: boolean) => void;
+	// 游戏放上来：从社区别的页面（比如考卷页 /quest/exam/…）回到闯关页时告诉它，好重新看一眼进度
+	onShow?: () => void;
 	// 打开右下角学搭子的对话面板；没打开「在首页显示」就返回 false
 	agent?: () => boolean;
 	// 学员自己那只 Momo 的名字和脸（创始人 11-17，lojo/tutor/persona.ts）；游客拿到的是默认的
@@ -288,7 +292,7 @@ const bridge: Bridge = {
 		}
 		router.pushByPath(path);
 	},
-	query: { book: props.book, level: props.level, from },
+	query: { book: props.book, level: props.level, from, map: props.map },
 	// 地图第一次画好（社区预取别的页面要等它，见 lojo/prefetch.ts）
 	ready() {
 		if ((window as unknown as { vibesQuestReady?: boolean }).vibesQuestReady) return;
@@ -337,6 +341,7 @@ onActivated(() => {
 	(window as unknown as { __vibesQuest?: Bridge }).__vibesQuest = bridge;
 	shown = true;
 	place();
+	for (const b of [bridge, instant?.bridge]) b?.onShow?.();
 });
 
 // 刚注册完、社区还是没登录的样子：去了别的板块就整页打开那一页，社区按登录状态启动

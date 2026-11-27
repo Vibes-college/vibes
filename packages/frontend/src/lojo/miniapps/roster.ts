@@ -11,7 +11,7 @@
 // bytes when it is). Nothing here may break the page: a list that cannot be read just shows no entries.
 import { ref } from 'vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { openAppOverlay } from '@/lojo/app-overlay.js';
+import { openAppOverlay, openCommunityPage } from '@/lojo/app-overlay.js';
 import { hasSeenMiniApp } from '@/lojo/miniapps/state.js';
 import { vibesLang } from '@/lojo/locales/lang.js';
 import type { VibesLang } from '@/lojo/locales/lang.js';
@@ -131,7 +131,16 @@ export function setMiniApps(apps: MiniAppDef[]): void {
 	miniAppsState.value = 'ready';
 }
 
+/** A page of the community itself (roster type page, e.g. 练习地图 /quest?map=practice, 2026-11-21): a path here that is not /apps/. */
+export function isCommunityPage(href: string): boolean {
+	return /^\/(?!\/|apps\/)\S*$/.test(href);
+}
+
 export function openMiniApp(app: MiniAppDef): void {
+	if (isCommunityPage(app.href)) {
+		openCommunityPage(app.href);
+		return;
+	}
 	openAppOverlay(app.href);
 }
 

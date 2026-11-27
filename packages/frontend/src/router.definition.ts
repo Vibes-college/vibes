@@ -53,7 +53,14 @@ export const ROUTE_DEF = [{
 	path: '/maps',
 	redirect: () => '/quest',
 }, {
-	// 闯关: the chapter map game (map, levels, 书屋, hearts, Boss). ?book=<slug> opens a book, ?level=<id> a level.
+	// 闯关新样子 (2026-11-21): one listening or reading exam of the road (/quest/exam/listening). Vocabulary is on /quest.
+	name: 'lojo-ladder-exam',
+	path: '/quest/exam/:line',
+	component: page(() => import('@/pages/lojo/ladder-exam.vue')),
+	loginRequired: true,
+}, {
+	// 闯关: the road (闯关新样子, 2026-11-21) or, with ?map=practice (练习地图 in 小程序), the old chapter map with no hearts.
+	// ?book=<slug> opens a book, ?level=<id> a level (both on the practice map).
 	name: 'lojo-quest',
 	path: '/quest',
 	component: page(() => import('@/pages/lojo/quest.vue')),
@@ -61,6 +68,7 @@ export const ROUTE_DEF = [{
 	query: {
 		book: 'book',
 		level: 'level',
+		map: 'map',
 	},
 }, {
 	// 生词本 moved out to its own mini app at /apps/wordbook/ (小程序搬出社区, 2026-11-12); the old address goes there.

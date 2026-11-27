@@ -491,6 +491,9 @@ export * as 'lojo/tutor/persona/show' from './endpoints/lojo/tutor/persona/show.
 export * as 'lojo/tutor/persona/update' from './endpoints/lojo/tutor/persona/update.js';
 export * as 'lojo/tutor/mode/show' from './endpoints/lojo/tutor/mode/show.js';
 export * as 'lojo/tutor/mode/update' from './endpoints/lojo/tutor/mode/update.js';
+export * as 'lojo/tutor/archive/show' from './endpoints/lojo/tutor/archive/show.js';
+export * as 'lojo/tutor/archive/delete' from './endpoints/lojo/tutor/archive/delete.js';
+export * as 'lojo/tutor/archive/restore' from './endpoints/lojo/tutor/archive/restore.js';
 export * as 'lojo/gates/progress' from './endpoints/lojo/gates/progress.js';
 export * as 'lojo/gates/start' from './endpoints/lojo/gates/start.js';
 export * as 'lojo/gates/submit' from './endpoints/lojo/gates/submit.js';
@@ -522,6 +525,12 @@ export * as 'lojo/quest/placement-dismiss' from './endpoints/lojo/quest/placemen
 export * as 'lojo/quest/content-import' from './endpoints/lojo/quest/content-import.js';
 export * as 'lojo/quest/content-rollback' from './endpoints/lojo/quest/content-rollback.js';
 export * as 'lojo/quest/content-versions' from './endpoints/lojo/quest/content-versions.js';
+export * as 'lojo/quest/ladder-show' from './endpoints/lojo/quest/ladder-show.js';
+export * as 'lojo/quest/ladder-start' from './endpoints/lojo/quest/ladder-start.js';
+export * as 'lojo/quest/ladder-save' from './endpoints/lojo/quest/ladder-save.js';
+export * as 'lojo/quest/ladder-submit' from './endpoints/lojo/quest/ladder-submit.js';
+export * as 'lojo/quest/ladder-read-done' from './endpoints/lojo/quest/ladder-read-done.js';
+export * as 'lojo/quest/ladder-skip-day' from './endpoints/lojo/quest/ladder-skip-day.js';
 export * as 'lojo/content/import' from './endpoints/lojo/content/import.js';
 export * as 'lojo/content/pack' from './endpoints/lojo/content/pack.js';
 export * as 'lojo/content/rollback' from './endpoints/lojo/content/rollback.js';

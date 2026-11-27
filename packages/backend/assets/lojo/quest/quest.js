@@ -57,9 +57,12 @@ try { TR.id = sessionStorage.getItem('vibesQuestTrial'); } catch (e) { TR.id = n
 const inTrial = () => TRIAL && !TR.saved;
 const TRIAL_EP = { 'lojo/quest/show': 'trial-show', 'lojo/quest/start': 'trial-start', 'lojo/quest/audio': 'trial-audio', 'lojo/quest/answer': 'trial-answer' };
 const TRIAL_HINT = '听他们报名字、地址，一个字母一个字母拼出来。错了我告诉你对的，这关不扣心。';
+/* 练习地图（新闯关开着时的旧地图，2026-11-21）：不扣心、也不要心，页面一律当心是满的，免得哪里因为「没心」拦住 */
+const NOH = () => !!D?.practiceOnly;
+const fullHearts = r => { if (r && typeof r === 'object' && typeof r.hearts === 'number' && (r.practiceOnly ?? NOH())) r.hearts = r.maxHearts ?? 5; return r; };
 function api(ep, params) {
 	params = params || {};
-	if (!inTrial() || !ep.startsWith('lojo/quest/')) return rawApi(ep, params);
+	if (!inTrial() || !ep.startsWith('lojo/quest/')) return rawApi(ep, params).then(r => (ep.startsWith('lojo/quest/ladder-') ? r : fullHearts(r)));
 	const t = TRIAL_EP[ep];
 	if (!t || (t === 'trial-start' && params.levelId !== D?.trialLevel)) return Promise.reject({ code: 'TRIAL_SAVE', message: ep });
 	if (t === 'trial-show') params = { trialId: TR.id };
@@ -94,8 +97,8 @@ function go(path) {
 	if (Q && typeof Q.go === 'function') Q.go(path); else window.location.href = path;
 }
 const QUERY = (() => {
-	if (Q && Q.query) return { book: Q.query.book ?? null, level: Q.query.level ?? null, from: Q.query.from ?? null };
-	return { book: URLQ.get('book'), level: URLQ.get('level'), from: URLQ.get('from') };
+	if (Q && Q.query) return { book: Q.query.book ?? null, level: Q.query.level ?? null, from: Q.query.from ?? null, map: Q.query.map ?? null };
+	return { book: URLQ.get('book'), level: URLQ.get('level'), from: URLQ.get('from'), map: URLQ.get('map') };
 })();
 
 /* ================= 小工具 ================= */
@@ -188,7 +191,7 @@ let firstPaint = true;
 const serverNow = () => Date.now() + clockSkew;
 const nodeById = id => NODE[id];
 const bookBySlug = slug => D?.books.find(b => b.slug === slug);
-const MAXH = () => D?.maxHearts ?? 5;
+const MAXH = () => (ladOn() ? LAD.max() : D?.maxHearts ?? 5);
 
 /* 回满时间：每天北京时间 8:00、20:00 */
 function refillLabel() {
@@ -232,6 +235,11 @@ function gainHeart(fromEl, n, done) { // 一颗心从按钮飞到顶栏
 let heartTimer = null;
 function tickHeartClock() {
 	const t = $('#heartT');
+	if (ladOn()) { // 新闯关：心 = 今天还能考几次，北京时间零点回满；过了零点重新问一次服务器
+		t.textContent = ''; t.title = '今天还能考的次数 · 北京时间零点回满';
+		if (ladDay && bjDay() !== ladDay && !loading && !busy()) refreshQuiet();
+		return;
+	}
 	if (!D || shownHearts >= MAXH()) { t.textContent = ''; t.title = ''; return; }
 	const left = Date.parse(D.nextRefillAt) - serverNow();
 	if (left <= 0) { t.textContent = ''; refresh(); return; }
@@ -455,9 +463,14 @@ function drawTop() {
 	$('#streakChip').classList.toggle('cold', !D.streak.doneToday);
 	$('#streakChip').title = D.streak.doneToday ? `连胜 ${D.streak.days} 天 · 今天练过了` : `连胜 ${D.streak.days} 天 · 今天还没练`;
 	$('#frzN').textContent = D.streak.freezes;
-	drawHearts(D.hearts);
+	drawHearts(ladOn() ? LAD.left() : D.hearts);
+}
+function fitToday() { // 矮屏放不下一行：去掉小字，标题留着
+	const today = $('#todayH').parentElement; today.classList.remove('tight');
+	if (today.scrollWidth > today.clientWidth + 1) today.classList.add('tight');
 }
 function drawDock() {
+	if (ladOn()) { $('#go').classList.remove('boss'); LAD.dock(); fitToday(); return; }
 	if (routeOn()) { RT.dock(); return; }
 	const tg = target(), go = $('#go');
 	go.classList.remove('boss'); go.disabled = !tg;
@@ -498,6 +511,7 @@ function loadRank() {
 	}).catch(() => { RANK.busy = false; });
 }
 function miaLine() {
+	if (ladOn()) return LAD.line();
 	if (routeOn()) return RT.line();
 	if (inTrial()) return NODE[D.trialLevel]?.state === 'done' ? `${trialLab()} 拿下了。<b>存个档</b>，明天从 ${trialNextLab()} 接着打。` : `我是 ${momoName()}。从这儿一关一关往上走，打赢最上面的 Boss 就过了这一章。`;
 	const tg = target(), h = D.hearts;
@@ -513,12 +527,13 @@ function miaLine() {
 		if (!B.ready) return B.need < B.of ? `Boss 门前要<b>备战</b>：书屋带一本锦囊、装备练一组、情报站看一眼，三件里做 ${B.need} 件就行。` : 'Boss 门前要<b>备战三件</b>：书屋带一本锦囊、装备练一组、情报站看一眼。';
 		return '备战齐了，门开了。进去就打。';
 	}
-	if (!D.streak.doneToday && D.streak.days > 0) return `火苗 <b>${D.streak.days}</b> 天，今天还没续上。过一关、或补一次心，就算今天练过。`;
+	if (!D.streak.doneToday && D.streak.days > 0) return `火苗 <b>${D.streak.days}</b> 天，今天还没续上。${NOH() ? '过一关' : '过一关、或补一次心'}，就算今天练过。`;
 	if (tg?.practice) return '这关是<b>练手关</b>，答错不扣心，放心打。';
 	if (tg?.timed && !tg.tries && D.chapters) return esc(nodeCh(tg).rules?.timedCopy?.miaFirstTimed ?? '这关有沙漏。');
-	return `今天这一步：<b>${esc(tg?.label ?? '')}</b>。心有 <b>${h}</b> 颗。`;
+	return `今天这一步：<b>${esc(tg?.label ?? '')}</b>。` + (NOH() ? '这里是练习地图，不扣心。' : `心有 <b>${h}</b> 颗。`);
 }
-function render() {
+function render(opts) {
+	if (ladOn()) { drawTop(); LAD.draw(opts); drawDock(); drawCount(); miaSay(miaLine()); return; }
 	drawTop(); drawMap(); RT?.draw(); drawDock(); drawCount(); drawPbar();
 	miaSay(miaLine());
 }
@@ -528,6 +543,17 @@ const RT = typeof window.VibesRoute === 'function' ? window.VibesRoute({
 	esc, md, api, go, toast, play, tune, miaSay, openSheet, closeSheet, startLevel, nodeTap, gearGo, refresh: () => refreshQuiet(), render: () => render(), errText, unlockAudio,
 }) : null;
 const routeOn = () => !!(RT && D?.route);
+/* 闯关新样子（2026-11-21）：底部「闯关」点开是一条路往上走（quest-ladder.js），心 = 今天还能考几次。服务器开着新闯关
+   （quest/show 的 practiceOnly）、地址又没带 ?map=practice / ?level= / ?book= 时才画路；旧地图成了左侧栏「小程序」里的「练习地图」 */
+const MAPMODE = TRIAL || PREVIEW || QUERY.map === 'practice' || !!QUERY.level || !!QUERY.book;
+const LAD = !MAPMODE && typeof window.VibesLadder === 'function' ? window.VibesLadder({
+	api, go, toast, play, miaSay, esc, errText, unlockAudio, gearGo, drawHearts: n => drawHearts(n),
+	render: o => render(o), refresh: () => refreshQuiet(), soundOn: () => soundOn,
+	momoSrc: () => '/lojo-head/' + encodeURIComponent(MOMO.seed) + '?v=2&sticker=1',
+}) : null;
+const ladOn = () => !!(LAD && LAD.on());
+const bjDay = () => new Date(serverNow() + 8 * 3600e3).toISOString().slice(0, 10);
+let ladDay = null; // 上次问新闯关时的北京日期（过了零点要重新问）
 
 /* 离考场倒数：有日子就倒数 + 还剩几关；没定就请他定 */
 function levelsLeft() { return chNodes(curCh().no).filter(n => (n.kind === 'level' || n.kind === 'boss') && n.state !== 'done').length; }
@@ -540,7 +566,7 @@ function drawCount() {
 		hideBehind(); return;
 	}
 	if (D.examDate == null) c.innerHTML = '<span>离考场</span><b style="font-size:20px">还没定日子</b><button class="dbtn" id="dateBtn">设考试日期 ›</button>';
-	else c.innerHTML = `<span>离考场还有</span><b id="days">${D.daysLeft ?? 0}</b><span>天 · 还有 ${levelsLeft()} 关</span><button class="dbtn set" id="dateBtn">${esc(D.examDate)} ›</button>`;
+	else c.innerHTML = `<span>离考场还有</span><b id="days">${D.daysLeft ?? 0}</b><span>天${ladOn() ? '' : ` · 还有 ${levelsLeft()} 关`}</span><button class="dbtn set" id="dateBtn">${esc(D.examDate)} ›</button>`;
 	$('#dateBtn').onclick = () => openExamSheet();
 	if (D.examDate == null || !D.behind) hideBehind();
 }
@@ -564,6 +590,14 @@ function maybeBehind(force) {
 $('#catchUp').onclick = () => { play('tap'); gsap.to('#behind', { opacity: 0, duration: 0.25, onComplete: hideBehind }); const tg = target(); if (tg) nodeTap(tg.id); };
 
 function intro() {
+	if (ladOn()) {
+		gsap.timeline().from('#ladder', { opacity: 0, y: 18, duration: 0.45, ease: 'power2.out', clearProps: 'transform,opacity' }, 0)
+			.add(() => play('scratch', 0.6), 0.15)
+			.from('#mia', { x: -60, opacity: 0, duration: 0.45, ease: 'back.out(1.6)' }, 0.35)
+			.from('#count', { y: -10, opacity: 0, duration: 0.35 }, 0.2);
+		gsap.to('#flameSvg', { scaleY: 1.15, transformOrigin: '50% 100%', duration: 0.3, repeat: -1, yoyo: true, ease: 'sine.inOut' });
+		return;
+	}
 	const tl = gsap.timeline();
 	tl.from('#nodes .nd', { scale: 0, transformOrigin: '50% 50%', stagger: 0.04, duration: 0.35, ease: 'back.out(3)' }, 0)
 		.add(() => play('scratch', 0.7), 0.2)
@@ -578,7 +612,13 @@ function intro() {
 function afterIntro() {
 	// 试玩：不走引导（Mia 在地图上一句、1-1 题目上方一句）；刷新回来已经过了 1-1 就再给一次存档卡
 	if (inTrial()) { if (NODE[D.trialLevel]?.state === 'done') setTimeout(saveCard, 400); return; }
-	if (!D.onboarded || SP === 'new') { startCoach(); return; }
+	if (ladOn()) { // 新闯关：没有地图引导；从考卷页回来（框重新加载了）先给结果，再给连胜通知
+		if (LAD.after()) return;
+		const nt = D.notice;
+		if (nt?.kind === 'freeze') showFreezeUse(nt.used); else if (nt?.kind === 'lost') showStreakLost(nt.days, nt.best);
+		return;
+	}
+	if ((!D.onboarded && !NOH()) || SP === 'new') { startCoach(); return; }
 	const nt = D.notice;
 	if (nt?.kind === 'freeze') { showFreezeUse(nt.used); return; }
 	if (nt?.kind === 'lost') { showStreakLost(nt.days, nt.best); return; }
@@ -594,7 +634,14 @@ function refresh() {
 	if (loading) return loading;
 	loading = api('lojo/quest/show', {}).then(r => {
 		D = r; clockSkew = Date.parse(r.now) - Date.now();
-		render(); loadRank();
+		if (!LAD) return r;
+		if (!r.practiceOnly) { LAD.set(null); return r; }
+		return LAD.load().then(() => r, e => { if (firstPaint || !ladOn()) throw e; return r; });
+	}).then(r => {
+		document.body.classList.toggle('lad', ladOn());
+		document.body.classList.toggle('pmap', !ladOn() && NOH());
+		if (ladOn()) ladDay = bjDay();
+		render(); if (!ladOn()) loadRank();
 		hide('#errScr');
 		if (firstPaint) {
 			firstPaint = false;
@@ -620,6 +667,8 @@ function refresh() {
 	return loading;
 }
 const refreshQuiet = () => refresh().catch(() => {});
+/* 社区把闯关页从缓存里拿回来时（比如从新闯关的考卷页交卷回来）：重新问一次服务器，新闯关就接着放结果 */
+if (Q) Q.onShow = () => { if (!D || PREVIEW) return; refreshQuiet().then(() => { if (ladOn()) LAD.after(); }); };
 $('#errRetry').onclick = () => {
 	play('tap');
 	if ($('#errRetry').dataset.login) { go('/'); return; }
@@ -627,19 +676,19 @@ $('#errRetry').onclick = () => {
 };
 $('#errHome').onclick = () => { play('tap'); go('/'); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && D && !busy() && !PREVIEW) refreshQuiet(); });
-const busy = () => $('#ptest').style.display === 'flex' || $('#quiz').style.display === 'flex' || $('#boss').style.display === 'flex' || $('#shelf').style.display === 'block';
+const busy = () => !!LAD?.busy() || $('#ptest').style.display === 'flex' || $('#quiz').style.display === 'flex' || $('#boss').style.display === 'flex' || $('#shelf').style.display === 'block';
 
 /* ?book= 翻到哪本；?level= 打开哪关；?from=<小程序> 是练完一组从小程序回来 */
 const FROM_ZH = { dictation: '听写', typing: '机考打字', vocab: '词汇线', grammar: '语法线', wordbook: '生词本', 'photo-words': '拍照单词' };
 function handleQuery() {
 	if (routeOn() && QUERY.level && !QUERY.book) {
-		if (QUERY.from && QUERY.from !== 'quest' && QUERY.from !== 'gate') miaSay(`从${esc(FROM_ZH[QUERY.from] ?? '小程序')}回来了。心现在 <b>${D.hearts}</b> 颗。`);
+		if (QUERY.from && QUERY.from !== 'quest' && QUERY.from !== 'gate') miaSay(`从${esc(FROM_ZH[QUERY.from] ?? '小程序')}回来了。` + (NOH() ? '' : `心现在 <b>${D.hearts}</b> 颗。`));
 		if (RT.handle(QUERY.level)) { QUERY.level = null; return; }
 	}
 	if (QUERY.book && bookBySlug(QUERY.book)) { enterShelf('browse', { open: QUERY.book }); return; }
 	if (QUERY.level && NODE[QUERY.level]) {
 		const n = NODE[QUERY.level];
-		if (QUERY.from && QUERY.from !== 'quest') miaSay(`从${esc(FROM_ZH[QUERY.from] ?? '小程序')}回来了。心现在 <b>${D.hearts}</b> 颗${bossInfo(nodeCh(n)).prep.gear ? '，备战「装备」打勾了' : ''}。`);
+		if (QUERY.from && QUERY.from !== 'quest') miaSay(`从${esc(FROM_ZH[QUERY.from] ?? '小程序')}回来了。` + (NOH() ? (bossInfo(nodeCh(n)).prep.gear ? '备战「装备」打勾了。' : '') : `心现在 <b>${D.hearts}</b> 颗${bossInfo(nodeCh(n)).prep.gear ? '，备战「装备」打勾了' : ''}。`));
 		if (n.kind === 'boss') bossSheet(n); else if (n.kind === 'level') nodeTap(n.id);
 	}
 }
@@ -647,6 +696,8 @@ function handleQuery() {
 function gearGo(path, levelId) {
 	if (!path) return;
 	if (/^https?:/.test(path)) { go(path); return; }
+	// 新闯关 / 练习地图里心不跟练习挂钩：告诉小程序的结果页别说「补心」（社区 frontend lojo/quest-refill.ts 读）
+	try { if (ladOn() || NOH()) sessionStorage.setItem('vibes.quest.nohearts', '1'); else sessionStorage.removeItem('vibes.quest.nohearts'); } catch (e) { /* 存不了就照旧说 */ }
 	go(path + (path.includes('?') ? '&' : '?') + 'from=quest' + (levelId ? '&level=' + encodeURIComponent(levelId) : ''));
 }
 
@@ -695,7 +746,7 @@ function levelSheet(n) {
 		<div class="sub">${esc(n.zh ?? '')} · ${n.practice ? `<b style="color:#3E9E7A">练手关</b> · ${n.ask} 题，对 ${n.need} 题过` : `${n.ask} 题，对 ${n.need} 题过`}</div>
 		${n.hint ? `<div class="hint">${md(n.hint)}</div>` : ''}
 		${n.timed ? `<div class="card">⌛ ${esc(n.timed.card || `限时 ${Math.round(n.timed.totalSeconds / 60)} 分钟`)}</div>` : ''}
-		${heartsOnce ? '<div class="card"><b>从这关起答错扣 1 颗心。</b>每天 5 颗，读本锦囊、练一组装备，各补 1 颗。</div>' : ''}
+		${heartsOnce && !NOH() ? '<div class="card"><b>从这关起答错扣 1 颗心。</b>每天 5 颗，读本锦囊、练一组装备，各补 1 颗。</div>' : ''}
 		<div class="card">${n.state === 'done' ? `过了 ✓ · 最好对 ${n.best ?? 0} 题。再打会换一组题。` : n.tries ? `打过 ${n.tries} 次，最好对 ${n.best ?? 0} 题。再打会换一组题。` : n.practice ? '错了不扣心，每题告诉你为什么。过了，点亮今天的火苗。' : '今天第一次过关，有宝箱。'}</div>
 		${n.gear && !inTrial() && n.tries ? `<div class="card">卡住了可以先去装备「${esc(n.gear.zh)}」练一组。</div>` : ''}
 		${out ? `<button class="sbtn" data-a="refill">${D.hearts > 0 ? esc(R.lowHeartsButton ?? '心不够了 · 去补心') : '心打光了 · 去补心'}</button>` : `<button class="sbtn" data-a="start">${n.state === 'done' ? '再打一遍' : `开打 ${esc(n.label)}`}</button>`}`;
@@ -720,8 +771,8 @@ function gearSheet(n) {
 	const g = n.gear;
 	const tg = target();
 	openSheet(`<h4>装备站 · ${esc(g?.zh ?? '')}</h4><div class="sub">在公会里打开，练一组就回来</div>
-		<div class="card">练完一组补 1 颗心，每天一次，也算 Boss 备战。${g && !g.givesHeart ? '<br><b>这个装备暂时不补心</b>，只算备战。' : ''}</div>
-		<div class="card">今天装备这条路：${D.refilledToday.gear ? '<b>已经补过 1 颗心</b>' : '还没用'}</div>
+		${NOH() ? '<div class="card">练完一组算 Boss 备战。</div>' : `<div class="card">练完一组补 1 颗心，每天一次，也算 Boss 备战。${g && !g.givesHeart ? '<br><b>这个装备暂时不补心</b>，只算备战。' : ''}</div>
+		<div class="card">今天装备这条路：${D.refilledToday.gear ? '<b>已经补过 1 颗心</b>' : '还没用'}</div>`}
 		<button class="sbtn" data-a="go">去「${esc(g?.zh ?? '装备')}」练一组</button>`, b => {
 		b.querySelector('[data-a="go"]').onclick = () => { play('whoosh', 0.6); closeSheet(true); gearGo(g?.path ?? '/dictation', tg?.kind === 'level' ? tg.id : null); };
 	});
@@ -913,6 +964,7 @@ $('#miaFace').onclick = () => { play('tap'); bounce($('#miaFace')); let opened =
 $('#miaSay').onclick = () => { const b = $('#miaSay'); if (b.classList.contains('open') || b.scrollHeight > b.clientHeight + 1) { play('tap', 0.4); b.classList.toggle('open'); } };
 $('#streakChip').onclick = () => { if (!D) return; play('tap'); toast(D.streak.doneToday ? `连胜 ${D.streak.days} 天，今天练过了` : `连胜 ${D.streak.days} 天 · 过一关或补一次心就续上`, 2200); };
 $('#frzChip').onclick = () => { if (!D) return; play('tap'); toast(`冻结卡 ${D.streak.freezes} / 2 · 漏一天自动用一张，连胜不断`, 2400); };
+$('#heartChip').onclick = () => { if (!ladOn()) return; play('tap'); toast(`今天还能考 ${LAD.left()} 次（各站合计）· 北京时间零点回满`, 2400); };
 $('#refillChip').onclick = e => { e.stopPropagation(); play('tap'); showEmpty('map'); };
 
 /* ================= 开打：镜头推进 → 墨晕 ================= */
@@ -944,6 +996,7 @@ function backToMap(then) {
 	return refresh().then(() => { if (then) then(); }, () => {});
 }
 $('#go').onclick = () => {
+	if (ladOn()) { if (!$('#go').disabled) LAD.go(); return; }
 	if (routeOn()) { barAway(); unlockAudio(); RT.goNow(); return; }
 	const tg = target(); if (!tg) return;
 	barAway();
@@ -1176,7 +1229,7 @@ const quiz = $('#quiz');
 function openQuiz() {
 	hide('#boss'); hide('#pqEnd'); show(quiz); quiz.scrollTop = 0;
 	const n = AT.node;
-	const free = AT.mode === 'retest' ? '<span class="free">回测 · 不扣心</span>' : AT.practice ? '<span class="free">练手 · 不扣心</span>' : '<span class="warn">答错扣 1 颗心</span>';
+	const free = AT.mode === 'retest' ? '<span class="free">回测 · 不扣心</span>' : AT.practice ? '<span class="free">练手 · 不扣心</span>' : NOH() ? '<span class="free">练习地图 · 不扣心</span>' : '<span class="warn">答错扣 1 颗心</span>';
 	const skills = [...new Set(AT.questions.map(q => q.skill).filter(Boolean))].map(s => SKILL_ZH[s] ?? s);
 	$('#qTag').innerHTML = `<span>${esc(n.label)} · ${esc(n.name ?? n.zh ?? '')}</span>${free}` + (skills.length ? `<span class="skill">${esc(skills.join(' · '))}</span>` : '');
 	$('#qHint').innerHTML = AT.hint ? md(AT.hint) : ''; $('#qHint').style.display = AT.hint ? '' : 'none';
@@ -1433,9 +1486,9 @@ function failFlow(end) {
 	$('#failH').textContent = T ? (TC.timeUp ?? '时间到 · 收卷了') : out ? '心打光了，这关没过' : '这关没过';
 	if (T) {
 		$('#failP').innerHTML = esc(tplFill(TC.failByTime ?? '对 {right} 题，时间到时还有 {n} 题没答。', { right: end.right, n: T.unanswered })) +
-			(T.heartsLost ? ` 扣 ${T.heartsLost} 颗心。` : '') + heartRow(D.hearts, T.heartsLost ?? 0) +
+			(NOH() ? '' : (T.heartsLost ? ` 扣 ${T.heartsLost} 颗心。` : '') + heartRow(D.hearts, T.heartsLost ?? 0)) +
 			(TC.miaFailByTime ? `<span class="tmMia">${momoName()}：${esc(TC.miaFailByTime)}</span>` : '');
-	} else $('#failP').innerHTML = (n.practice ? `对 <b>${end.right}</b> 题，差 ${Math.max(1, end.need - end.right)} 题。再打会换一组题。` : `对 <b>${end.right}</b> 题，要对 ${end.need} 题才过。心还剩 <b>${D.hearts}</b> 颗。`) +
+	} else $('#failP').innerHTML = (n.practice ? `对 <b>${end.right}</b> 题，差 ${Math.max(1, end.need - end.right)} 题。再打会换一组题。` : `对 <b>${end.right}</b> 题，要对 ${end.need} 题才过。` + (NOH() ? '再打会换一组题。' : `心还剩 <b>${D.hearts}</b> 颗。`)) +
 		(end.failStreak >= 2 ? `<br>这关连着没过 ${end.failStreak} 次了，先别急着重打。` : '');
 	$('#failReview').innerHTML = reviewHtml(end);
 	const rec = end.recommended;
@@ -1472,7 +1525,7 @@ function askMia(btn) {
 		const rec = AT?.end?.recommended?.slug, levelId = AT?.node?.id;
 		backToMap(() => {
 			enterShelf('stuck', { rec, levelId });
-			toast(rec && !D.refilledToday.guide ? `${MOMO.name} 这会儿不在，先帮你翻到这本，读完过小测还能补 1 颗心 📖` : `${MOMO.name} 这会儿不在，先看看这本 📖`, 3200);
+			toast(rec && !D.refilledToday.guide && !NOH() ? `${MOMO.name} 这会儿不在，先帮你翻到这本，读完过小测还能补 1 颗心 📖` : `${MOMO.name} 这会儿不在，先看看这本 📖`, 3200);
 		});
 	});
 }
@@ -1650,7 +1703,7 @@ function openBoss() {
 	const n = AT.node, hp = AT.hp ?? nodeCh(n).boss.hp;
 	$('#bhp').innerHTML = [...Array(hp)].map(() => '<i></i>').join('');
 	$('#bName').textContent = n.name ?? 'Boss';
-	$('#bRule').textContent = `打掉 ${hp} 格血就赢 · 错 ${AT.maxWrong} 题就输 · 答错扣 1 颗心` + (AT.timer ? ` · 限时 ${Math.round(AT.timer.totalSeconds / 60)} 分钟` : '');
+	$('#bRule').textContent = `打掉 ${hp} 格血就赢 · 错 ${AT.maxWrong} 题就输` + (NOH() ? '' : ' · 答错扣 1 颗心') + (AT.timer ? ` · 限时 ${Math.round(AT.timer.totalSeconds / 60)} 分钟` : '');
 	drawHearts(D.hearts);
 	showBQ(true);
 	gsap.from('#bossFig', { y: -40, scale: 0.6, duration: 0.6, ease: 'bounce.out' });
@@ -1742,7 +1795,7 @@ function bossLose(end) {
 		const resetRule = c.no === 1 || !!R.resetPrepAfterLossesInARow;
 		$('#bossLoseH').textContent = end.prepReset ? '连输 2 次 · 备战清零' : T ? (TC.bossLoseByTime ?? '时间到，Boss 赢了这一局') : end.outOfHearts ? '心打光了，Boss 赢了这一局' : 'Boss 赢了这一局';
 		$('#bossLoseP').innerHTML = `打掉 <b>${end.right}</b> 格血，要 ${end.need} 格才赢。` +
-			(T ? `${T.unanswered ? `时间到时还有 ${T.unanswered} 题没答，不打 Boss，` : ''}${T.heartsLost ? `扣 ${T.heartsLost} 颗心。` : ''}${heartRow(D.hearts, T.heartsLost ?? 0)}` : `心还剩 <b>${D.hearts}</b> 颗。<br>`) +
+			(T ? `${T.unanswered ? `时间到时还有 ${T.unanswered} 题没答，不打 Boss，` : ''}${NOH() ? '' : (T.heartsLost ? `扣 ${T.heartsLost} 颗心。` : '') + heartRow(D.hearts, T.heartsLost ?? 0)}` : NOH() ? '' : `心还剩 <b>${D.hearts}</b> 颗。<br>`) +
 			(end.prepReset ? '<b>备战三件清零了</b>：锦囊、装备、情报要重新备齐，门才会再开。'
 				: end.prepExtra ? '<b>连输了 · 再备战 1 件门就开</b>（锦囊、装备、情报哪件都行）。'
 					: resetRule && end.bossLosses >= 1 ? '<b>再输 1 次，备战三件清零</b>，要重新去锦囊、装备、情报备齐。' : '');
@@ -1825,7 +1878,7 @@ function enterShelf(mode, opt = {}) {
 	['#book', '#bookBar', '#chk', '#bagPanel'].forEach(hide);
 	$$('.recTag,.hadTag').forEach(e => e.remove());
 	gsap.set('.shelfhead p,.rowlab', { opacity: 1 }); gsap.set('#shelfMia', { y: 0, opacity: 1 }); gsap.set('#bag', { y: 0 });
-	$('#shelfSub').textContent = mode === 'refill' ? '读一本，做 3 题小验证 · 对 2 题补 1 颗心' : mode === 'stuck' ? '亮着的几本跟你这次的错有关' : '随便翻 · 读完做小验证还能补心';
+	$('#shelfSub').textContent = mode === 'refill' ? '读一本，做 3 题小验证 · 对 2 题补 1 颗心' : mode === 'stuck' ? '亮着的几本跟你这次的错有关' : NOH() ? '随便翻 · 读完做小验证算备战「锦囊」' : '随便翻 · 读完做小验证还能补心';
 	const rb = rec && bookBySlug(rec);
 	$('#shelfSay').innerHTML = mode === 'stuck' && rb ? `你这次的错，我最推荐 <b>${rb.no} 号「${esc(rb.spine)}」</b>。读完带上它再打。`
 		: mode === 'refill' ? (D.refilledToday.guide ? '今天锦囊这条路<b>已经补过 1 颗心</b>了。还能读、还能验证，只是不再补心。' : '挑一本读完，做 3 题小验证。<b>对 2 题</b>补 1 颗心。')
@@ -1963,7 +2016,7 @@ function openBook(s) {
 function showBookBar(b) {
 	const chk = $('#chkBtn'), take = $('#takeBtn');
 	chk.innerHTML = b.checkedToday ? '今天验证过了<small>每本每天算一次，换一本还能验</small>'
-		: `做小验证补心<small>${D.hearts >= MAXH() ? '心是满的，验证只算备战「锦囊」' : D.refilledToday.guide ? '今天锦囊补心用过了，验证只算备战' : '3 题，对 2 题补 1 颗心'}</small>`;
+		: NOH() ? '做小验证<small>3 题，过了算备战「锦囊」</small>' : `做小验证补心<small>${D.hearts >= MAXH() ? '心是满的，验证只算备战「锦囊」' : D.refilledToday.guide ? '今天锦囊补心用过了，验证只算备战' : '3 题，对 2 题补 1 颗心'}</small>`;
 	chk.disabled = !!b.checkedToday; chk.style.opacity = b.checkedToday ? 0.55 : 1;
 	take.textContent = b.inBag ? '在背包里 ✓' : '带上它';
 	show('#bookBar'); gsap.from('#bookBar', { y: 80, opacity: 0, duration: 0.4, ease: 'back.out(1.6)' });
@@ -2092,8 +2145,8 @@ function submitCheck() {
 		const rows = r.results.map((x, i) => `<div class="rr${x.correct ? '' : ' no'}"><i>${x.correct ? '✓' : '✕'}</i><span>${esc(b.quiz[i].q)}<br>答案：<b>${esc(b.quiz[i].o[x.answer])}</b>。${esc(x.why ?? '')}</span></div>`).join('');
 		const msg = !r.passed ? `对 ${r.right} / 3，差一点（要对 2 题）。再读一遍，或者换一本。`
 			: r.reason === 'duplicate' ? '这本今天已经验证过了，不重复算。换一本试试。'
-				: r.refilled ? `对 ${r.right} / 3，过了！<b>补 1 颗心</b>，备战「锦囊」打勾，书进了背包。`
-					: r.reason === 'pathUsed' ? '过了！今天这条路补过心了，备战「锦囊」✓'
+				: r.refilled && !NOH() ? `对 ${r.right} / 3，过了！<b>补 1 颗心</b>，备战「锦囊」打勾，书进了背包。`
+					: r.reason === 'pathUsed' && !NOH() ? '过了！今天这条路补过心了，备战「锦囊」✓'
 						: '过了！备战「锦囊」✓';
 		const res = $('#chkRes'); res.innerHTML = rows + `<div class="msg">${msg}</div>`; show(res, 'block'); gsap.from(res, { y: 10, opacity: 0, duration: 0.3 });
 		const counted = r.passed && r.reason !== 'duplicate';

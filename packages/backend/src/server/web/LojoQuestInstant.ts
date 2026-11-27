@@ -19,7 +19,7 @@ import { promises as fsp } from 'node:fs';
 import { resolve } from 'node:path';
 
 // Files index.html links to, as written there (with any old ?v=…).
-const LINKED = ['quest.css', 'quest.js', 'vendor/gsap.min.js'];
+const LINKED = ['quest.css', 'quest.js', 'vendor/gsap.min.js', 'quest-ladder.css', 'quest-badge.js', 'quest-ladder.js'];
 
 export type QuestAssets = {
 	indexHtml: string;
@@ -167,7 +167,7 @@ const SCRIPT = `(function () {
 	var earlyAt = Date.now();
 	early.catch(function () {});
 	var bridge = {
-		query: { book: q.get('book') || undefined, level: q.get('level') || undefined, from: q.get('from') || undefined },
+		query: { book: q.get('book') || undefined, level: q.get('level') || undefined, from: q.get('from') || undefined, map: q.get('map') || undefined },
 		// Set by the 闯关 page once the app is up: from then on its api (the app's login) and go (the app's router).
 		via: null,
 		api: function (ep, params) {

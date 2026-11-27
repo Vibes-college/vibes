@@ -51,7 +51,7 @@ export function questAfterAnswer(a: { mode: QuestMode; rules: QuestTryRules; gra
 	const hearts = heartLost ? Math.max(0, Math.min(MAX_HEARTS, a.hearts - a.rules.heartCost)) : a.hearts;
 	const right = a.answers.filter(x => x.correct).length;
 	const wrong = a.answers.filter(x => !x.correct && !x.half).length;
-	const outOfHearts = a.mode === 'boss' && hearts <= 0 && a.grade === 'wrong';
+	const outOfHearts = a.mode === 'boss' && a.rules.heartCost > 0 && hearts <= 0 && a.grade === 'wrong'; // 练习地图（heartCost 0）不会因为没心输掉 Boss
 	let ended: null | 'passed' | 'failed' = null;
 	if (a.mode === 'probe') ended = a.answers.length >= a.total ? 'passed' : null;
 	else if (right >= a.rules.need) ended = 'passed';

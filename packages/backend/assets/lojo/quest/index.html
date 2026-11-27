@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <title>闯关 · Vibes</title>
 <!-- 动画：GSAP 3.12.5 本地副本（GSAP 标准免费许可，见 vendor/GSAP-LICENSE.txt）。音效：Kenney，CC0，见 sounds/ 里的许可文件。 -->
 <link rel="stylesheet" href="./quest.css?v=12">
+<link rel="stylesheet" href="./quest-ladder.css">
 <script src="./vendor/gsap.min.js?v=3.12.5"></script>
 </head>
 <body>
@@ -47,6 +48,9 @@ SPDX-License-Identifier: AGPL-3.0-only
   </div>
   <div id="behind"><span class="ic">⏰</span><span id="behindT"></span><button id="catchUp">今天多打 1 关</button></div>
 
+  <!-- 新闯关：一条路往上走（quest-ladder.js 画）。新闯关关着时（LOJO_LADDER=off）或练习地图里不显示 -->
+  <div id="ladder"></div>
+
   <!-- 四章叠成一张地图（第一章在最下面）：底色、地标、门由 quest-map.js 画，点和路由服务器给 -->
   <div id="mapwrap">
     <svg id="map" viewBox="0 0 390 600" preserveAspectRatio="xMidYMid meet">
@@ -75,7 +79,7 @@ SPDX-License-Identifier: AGPL-3.0-only
     </div>
     <div class="today"><h3 id="todayH"></h3><span id="todayS"></span></div>
     <!-- 经验在左，本周名次在右，就在开打正上方（创始人 11-10） -->
-    <div class="meta"><em id="todayE"></em><span class="fr"><button class="lb hide" id="statesBtn">画面目录</button><button class="wk" id="boardBtn" aria-label="本周榜">🏆 本周榜 ›</button></span></div>
+    <div class="meta"><em id="todayE"></em><span class="fr"><button class="lb hide" id="statesBtn">画面目录</button><button class="wk" id="boardBtn" aria-label="本周榜">🏆 本周榜 ›</button><button class="lad-skip" id="ladSkip" hidden>跳到明天</button></span></div>
     <button class="go" id="go">出发</button>
     <!-- 社区底栏收起后留的小横条：点一下或往上拨，底栏回来 -->
     <button class="handle" id="barHandle" aria-label="叫出底栏"><i></i></button>
@@ -350,10 +354,36 @@ SPDX-License-Identifier: AGPL-3.0-only
     <div class="ecode" id="errCode"></div>
   </div>
 
+  <!-- 新闯关：词汇考卷、练习场、段位页、结果小卡、升级动画（quest-ladder.js 填内容） -->
+  <div class="lad-scene" id="ladVx" aria-label="词汇考场"></div>
+  <div class="lad-scene" id="ladPrac" aria-label="练习场"></div>
+  <div id="ladRank" aria-label="我的段位"><div class="lad-rbody"></div><button class="close">回到路上</button></div>
+  <div id="ladScrim"></div>
+  <div id="ladRes" role="dialog"></div>
+  <div id="ladCer" aria-label="晋级成功">
+    <div class="bg"></div>
+    <div class="rays"><svg id="ladRays" viewBox="-350 -350 700 700"></svg></div>
+    <div class="cin">
+      <div class="ctag" id="ladCTag"></div>
+      <div class="conf" id="ladConf"></div>
+      <div class="flash"></div>
+      <div class="em" id="ladCEm"><svg id="ladOldE" viewBox="0 0 300 260"></svg><svg id="ladNewE" viewBox="0 0 300 260"></svg></div>
+      <div class="cst"><i>★</i><i>★</i></div>
+      <div class="clab" id="ladCLab"></div>
+      <div class="cnum" id="ladCNum"></div>
+      <div class="csub" id="ladCSub"></div>
+      <div class="ctier" id="ladCTier"></div>
+      <button class="cgo" id="ladCGo">收下徽章</button>
+    </div>
+    <button class="cskip" id="ladCSkip">跳过</button>
+  </div>
+
   <div class="toast" id="toast"></div>
 </div>
 <script src="./quest-map.js?v=12"></script>
 <script src="./quest-kit.js?v=1"></script>
+<script src="./quest-badge.js"></script>
+<script src="./quest-ladder.js"></script>
 <script src="./quest.js?v=13"></script>
 </body>
 </html>

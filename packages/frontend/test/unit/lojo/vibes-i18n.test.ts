@@ -11,6 +11,7 @@ import { describe, expect, test } from 'vitest';
 import { vibesLangOf } from '@/lojo/locales/lang.js';
 import { agentTable } from '@/lojo/locales/agent.js';
 import { appActionTable } from '@/lojo/locales/appAction.js';
+import { archiveTable } from '@/lojo/locales/archive.js';
 import { chatTable } from '@/lojo/locales/chat.js';
 import { learnTable } from '@/lojo/locales/learn.js';
 import { miniAppsTable } from '@/lojo/locales/miniapps.js';
@@ -21,7 +22,7 @@ import { settingsTable } from '@/lojo/locales/settings.js';
 import { signupTable } from '@/lojo/locales/signup.js';
 import { vibiTable } from '@/lojo/locales/vibi.js';
 
-const TABLES = { agent: agentTable, appAction: appActionTable, chat: chatTable, learn: learnTable, miniapps: miniAppsTable, momo: momoTable, nav: navTable, post: postTable, settings: settingsTable, signup: signupTable, vibi: vibiTable };
+const TABLES = { agent: agentTable, appAction: appActionTable, archive: archiveTable, chat: chatTable, learn: learnTable, miniapps: miniAppsTable, momo: momoTable, nav: navTable, post: postTable, settings: settingsTable, signup: signupTable, vibi: vibiTable };
 const HAN = /[㐀-鿿]/;
 
 // Call a word that takes values (a count, a name, a list of files) with sample values until one fits.

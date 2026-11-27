@@ -14,6 +14,7 @@ import type { MiMeta } from '@/models/_.js';
 import { planText } from '@/misc/lojo-plan-text.js';
 import type { PlanText } from '@/misc/lojo-plan-text.js';
 import { learnerUiLang } from '@/misc/lojo-ui-lang.js';
+import { planDay } from '@/misc/lojo-study-day.js';
 import type Logger from '@/logger.js';
 import {
 	addDays, aloneOn, ANSWER_APPS, autoCheck, checkinsOn, computeStages, dayOffAlone, dayProblem, dayTally, delayDays, diffDays, fillDays, isDate, lastDayOfMonth,
@@ -836,6 +837,38 @@ export class LojoPlanService {
 		const last = r.seenAt ?? r.createdAt;
 		if (!force && now.getTime() - new Date(last).getTime() < 3 * 86400_000) return null;
 		return { userId: r.userId, kind, today, summary: '3 天没打开任务页，也没来私信聊天', tasks: [], seenAt: new Date(last).toISOString() };
+	}
+
+	// ---------- 学习档案 (core/LojoStudyDayService.ts, LojoTutorService's reminder rules) ----------
+
+	// The learner's time zone from their plan; null without a plan.
+	public async tzOf(userId: string): Promise<string | null> {
+		const row = (await this.db.query('SELECT "tz" FROM "lojo_plan" WHERE "userId" = $1', [userId]))[0];
+		return row != null && validTz(row.tz) ? row.tz : null;
+	}
+
+	// The plan on one day of the learner's (from, to: its start and end), read only: what was ticked, what was due and not
+	// done (misc/lojo-study-day.ts planDay), and the scores recorded that day. null without a plan.
+	public async dayRecord(userId: string, d: string, from: Date, to: Date) {
+		const plan = await this.planOf(this.db, userId);
+		if (plan == null) return null;
+		const [tasks, checkins, scores] = await Promise.all([
+			this.tasksOf(this.db, userId),
+			this.db.query('SELECT * FROM "lojo_plan_checkin" WHERE "userId" = $1 AND "date" = $2', [userId, d]) as Promise<CheckinRow[]>,
+			this.db.query('SELECT * FROM "lojo_plan_score" WHERE "userId" = $1 AND "removedAt" IS NULL AND "createdAt" >= $2 AND "createdAt" < $3 ORDER BY "createdAt"', [userId, from, to]) as Promise<ScoreRow[]>,
+		]);
+		const today = todayIn(validTz(plan.tz) ? plan.tz : 'Asia/Shanghai');
+		return {
+			...planDay(tasks, checkins, d, plan.restDay, from, to, today),
+			scores: scores.map(r => ({ scoreId: r.id, date: r.date, source: r.source, listening: r.listening, reading: r.reading, writing: r.writing, speaking: r.speaking, overall: r.overall, estimated: r.estimated, by: r.by })),
+		};
+	}
+
+	// 学习档案 B: each skill's score, target and 「估」, and the 最该补 skill, the same as the task page shows. null without a plan.
+	public async subjectsOf(userId: string): Promise<{ skills: Record<Skill, SkillState>; weak: Skill | null } | null> {
+		const plan = await this.planOf(this.db, userId);
+		if (plan == null) return null;
+		return { skills: this.skills(plan, await this.scoresOf(this.db, userId)), weak: plan.weak?.skill ?? null };
 	}
 
 	// Page settings: the learner's time zone (read from the browser) and 「周日排完告诉我」. Not a change.

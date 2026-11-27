@@ -17,6 +17,8 @@ import type { TutorPrompts } from '@/misc/lojo-tutor-prompts.js';
 import type { ChatHit } from '@/misc/lojo-tutor-progress.js';
 
 export type TutorChatTurn = { role: 'user' | 'assistant' | 'system'; content: string };
+// For Momo on Mastra (学习档案 「看原话」, 2026-11-21): a learner's turn also lists the messages it was merged from.
+export type MastraChatTurn = TutorChatTurn & { msgs?: { id: string; text: string }[] };
 // The same shape as ModelUsage in core/LojoUsageService.ts (misc does not import from core).
 type Usage = { hit: number; miss: number; out: number };
 type SearchTerms = { en: string[]; zh: string[] };
@@ -34,8 +36,10 @@ export function tutorListHas(raw: string | null | undefined, userId: string): bo
 
 // Oldest first, consecutive messages merged. The tutor's turns are written in the JSON shape it answers with:
 // plain-text turns in the history made DeepSeek's JSON mode return empty answers now and then.
-export function tutorChatTurns(tutorId: string, messages: MiChatMessage[]): TutorChatTurn[] {
-	const turns: { role: 'user' | 'assistant'; texts: string[] }[] = [];
+// ids (only for Momo on Mastra; the model gets none): each learner turn carries msgs, the id and text of every message
+// merged into it, so her notes can point at the message they came from.
+export function tutorChatTurns(tutorId: string, messages: MiChatMessage[], opts: { ids?: boolean } = {}): MastraChatTurn[] {
+	const turns: { role: 'user' | 'assistant'; texts: string[]; ids: string[] }[] = [];
 	for (const message of messages) {
 		// The 👉 line under a quest answer is added by the app, not written by her: left out, so she does not copy it.
 		// The fixed "away" messages are not hers either, and left out so she does not copy them once she is back.
@@ -47,12 +51,13 @@ export function tutorChatTurns(tutorId: string, messages: MiChatMessage[]): Tuto
 		const text = (message.text ?? (message.fileId ? '(sent a file)' : '')).split('\n').filter(line => !line.startsWith('👉 ')).join('\n').trim();
 		if (text === '') continue;
 		const role = message.fromUserId === tutorId ? 'assistant' : 'user';
-		if (turns.at(-1)?.role === role) turns.at(-1)!.texts.push(text);
-		else turns.push({ role, texts: [text] });
+		const last = turns.at(-1);
+		if (last?.role === role) { last.texts.push(text); last.ids.push(message.id); } else turns.push({ role, texts: [text], ids: [message.id] });
 	}
 	return turns.map(turn => ({
 		role: turn.role,
 		content: turn.role === 'assistant' ? JSON.stringify({ messages: turn.texts, voice: false }) : turn.texts.join('\n'),
+		...(opts.ids && turn.role === 'user' ? { msgs: turn.ids.map((id, i) => ({ id, text: turn.texts[i] })) } : {}),
 	}));
 }
 

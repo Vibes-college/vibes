@@ -22,6 +22,18 @@ export type RefillResult = { counted: boolean; refilled: boolean; reason: string
 const FROM_KEY = 'vibes.quest.from';
 const FROM_FOR_MS = 2 * 60 * 60 * 1000;
 
+// Set by the 闯关 page (backend assets/lojo/quest/quest.js gearGo) when hearts have nothing to do with practice:
+// the new 闯关 (a heart = one exam a day) or the 练习地图 (no hearts at all). The words below then leave hearts out.
+const NO_HEARTS_KEY = 'vibes.quest.nohearts';
+
+export function questHeartsOff(): boolean {
+	try {
+		return sessionStorage.getItem(NO_HEARTS_KEY) === '1';
+	} catch {
+		return false;
+	}
+}
+
 // Set by the 闯关 page when it sends the learner to a mini app.
 export function markFromQuest() {
 	try {
@@ -76,6 +88,7 @@ let unsent: Report | null = null;
 
 // The reason as a line on the result page (from 闯关).
 function whyLine(r: RefillResult): string {
+	if (r.reason === 'ladder' || questHeartsOff()) return plainLine(r);
 	switch (r.reason) {
 		case 'items': return `还差 ${Math.max(1, 10 - r.items)} 题才算一组（一组至少 10 题），没补心`;
 		case 'time': return '这组不到 2 分钟，没补心';
@@ -88,7 +101,19 @@ function whyLine(r: RefillResult): string {
 	}
 }
 
+// The same without hearts (the server says 'ladder' when the new 闯关 is on).
+function plainLine(r: RefillResult): string {
+	switch (r.reason) {
+		case 'items': return `还差 ${Math.max(1, 10 - r.items)} 题才算练完一组（一组至少 10 题）`;
+		case 'time': return '这组不到 2 分钟，还不算练完一组';
+		case 'clock': return '这组的时间对不上，没算上';
+		case 'duplicate': return '这组今天已经算过，换一组试试';
+		default: return r.counted ? '练完一组，记下了' : '这组没算上';
+	}
+}
+
 function why(r: RefillResult): string | null {
+	if (r.reason === 'ladder' || questHeartsOff()) return r.reason === 'clock' ? null : plainLine(r);
 	switch (r.reason) {
 		case 'items': return `这组只有 ${r.items} 题，满 10 题才算一组，没补心`;
 		case 'time': return '这组不到 2 分钟，没补心';

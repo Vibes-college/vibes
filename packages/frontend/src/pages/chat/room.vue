@@ -42,7 +42,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					tag="div" class="_gaps"
 				>
 					<template v-for="item in timeline.toReversed()" :key="item.id">
-						<XMessage v-if="item.type === 'item'" :message="item.data"/>
+						<XMessage v-if="item.type === 'item'" :message="item.data" :data-msg-id="item.data.id" :class="{ [$style.cited]: citeFlash === item.data.id }"/>
+						<!-- Vibes 学习档案: under the message a line in the 档案 was noted from, after 「看原话」 -->
+						<div v-if="item.type === 'item' && cited != null && cited.msgId === item.data.id" :class="$style.citeTag"><i class="ti ti-notebook"></i>{{ vt.archive.citeTag(cited.text) }}</div>
 						<div v-else-if="item.type === 'date'" :class="$style.dateDivider">
 							<span><i class="ti ti-chevron-up"></i> {{ item.nextText }}</span>
 							<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
@@ -62,6 +64,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<!-- Vibes: the private-message 「任务」 tab, only in the chat with Vibi (lojo/plan/PlanTab.vue). -->
 	<XPlanTab v-else-if="tab === 'tasks' && isTutorChat && user" :tutor="user" @talk="talkToVibi"/>
+	<!-- Vibes 学习档案: the 「档案」 tab, only in the chat with Momo (lojo/archive/ArchiveTab.vue). -->
+	<XArchiveTab v-else-if="tab === 'notes' && isTutorChat && user" @talk="talkFromNotes" @cite="citeFromNotes" @tasks="switchTab('tasks')"/>
 
 	<div v-else-if="tab === 'search'" class="_spacer" style="--MI_SPACER-w: 700px;">
 		<XSearch :userId="userId" :roomId="roomId"/>
@@ -77,6 +81,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<template #footer>
 		<div v-if="tab === 'chat'" :class="$style.footer">
+			<!-- Vibes 学习档案: back to the 档案 after 「看原话」 or 「不对，改一下」 there -->
+			<Transition :enterFromClass="$style.backOff" :leaveToClass="$style.backOff">
+				<button v-if="fromNotes" :class="$style.backPill" data-back-to-notes @click="switchTab('notes')"><i class="ti ti-arrow-left"></i>{{ vt.archive.back }}</button>
+			</Transition>
 			<!-- Vibes: the other side is writing a reply (an AI tutor sends this before it answers). -->
 			<div v-if="user" :class="$style.typing" role="status">
 				<span v-if="otherTyping" class="_acrylic" :class="$style.typingPill"><MkUserName :user="user"/> {{ vt.chat.typing }}<MkEllipsis :static="!prefer.s.animation"/></span>
@@ -100,7 +108,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, watch, useTemplateRef, computed, defineAsyncComponent, onMounted, onBeforeUnmount, onDeactivated, onActivated } from 'vue';
+import { ref, watch, useTemplateRef, computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, onDeactivated, onActivated } from 'vue';
 import * as Misskey from 'misskey-js';
 import { getScrollContainer } from '@@/js/scroll.js';
 import XMessage from './XMessage.vue';
@@ -519,7 +527,7 @@ function showMenu(ev: PointerEvent) {
 // Vibes: the tab is in the address (#tasks, #search …; the messages have none), so the phone's back gesture goes from
 // 任务 or 搜索 to the messages, and opening the chat again from the list starts on the messages instead of the tab it
 // was left on (founder 11-16). Inside Vibi's panel (lojo/agent/VibiChat.vue) the panel's own router keeps it.
-const tabKeys = ['tasks', 'search', 'members', 'info'];
+const tabKeys = ['tasks', 'notes', 'search', 'members', 'info'];
 const basePath = computed(() => props.userId != null ? `/chat/user/${props.userId}` : `/chat/room/${props.roomId}`);
 
 function tabOf(fullPath: string): string {
@@ -591,10 +599,21 @@ onActivated(() => {
 	tab.value = key;
 });
 
-// the task tab's mustard dot: until it is opened once on this device
+// the task tab's and the 档案 tab's mustard dot: until it is opened once on this device
 const planTabSeen = ref(localStorage.getItem('vibesPlanTabSeen') === '1');
-watch(tab, v => {
+const archiveTabSeen = ref(localStorage.getItem('vibesArchiveTabSeen') === '1');
+
+function markTabSeen(v: string) {
 	if (v === 'tasks' && !planTabSeen.value) { planTabSeen.value = true; localStorage.setItem('vibesPlanTabSeen', '1'); }
+	if (v === 'notes' && !archiveTabSeen.value) { archiveTabSeen.value = true; localStorage.setItem('vibesArchiveTabSeen', '1'); }
+}
+
+// a link straight to …#notes (or #tasks) opens the tab too
+markTabSeen(tab.value);
+watch(tab, v => {
+	markTabSeen(v);
+	// what the 档案 sent along ends when the messages are left
+	if (v !== 'chat') { fromNotes.value = false; cited.value = null; prefill.value = ''; }
 });
 
 // Vibes: the 「任务」 tab (2026-11-15). 「和 Vibi 说」 on its empty page goes back to the messages with a sentence in the box.
@@ -604,6 +623,58 @@ const prefill = ref('');
 function talkToVibi(text: string) {
 	prefill.value = text;
 	backToChat();
+}
+
+// Vibes 学习档案 (2026-11-21): 「不对，改一下」 there comes here with 「档案里「…」不对，应该是」 in the box; 「看原话」 finds
+// the message the line was noted from (up to 10 more pages back), puts it in the middle, flashes it twice and writes
+// under it where it went. Either way 「回到档案」 above the box goes back.
+const XArchiveTab = defineAsyncComponent(() => import('@/lojo/archive/ArchiveTab.vue'));
+const fromNotes = ref(false);
+const cited = ref<{ msgId: string; text: string } | null>(null);
+const citeFlash = ref<string | null>(null);
+
+function talkFromNotes(text: string) {
+	talkToVibi(text);
+	fromNotes.value = true;
+}
+
+async function citeFromNotes(c: { msgId: string; text: string }) {
+	backToChat();
+	fromNotes.value = true;
+	if (!initialized.value) {
+		await new Promise<void>(res => {
+			const stop = watch(initialized, v => { if (v) { stop(); res(); } });
+		});
+	}
+	const has = () => messages.value.some(m => m.id === c.msgId);
+	for (let i = 0; i < 10 && !has() && canFetchMore.value; i++) await fetchMore();
+	if (!has()) {
+		os.toast(vt.archive.citeMissing);
+		return;
+	}
+	cited.value = c;
+	citeFlash.value = null;
+	// The messages can take a moment to be back on the page, and the chat's own follow-the-bottom (above) pulls a slow
+	// scroll back while it is near the bottom: wait for the message, jump to it in one go, and look again once it settles.
+	const sel = `[data-msg-id="${CSS.escape(c.msgId)}"]`;
+	const find = () => window.document.querySelector(sel);
+	for (let i = 0; i < 50 && find() == null; i++) {
+		await nextTick();
+		if (find() == null) await new Promise(res => window.setTimeout(res, 100));
+		if (cited.value?.msgId !== c.msgId) return;
+	}
+	// (by id: the ref hands back a proxy, never `c` itself) outside the middle 70% (header and box), into the middle
+	const center = () => {
+		const el = find();
+		if (el == null || cited.value?.msgId !== c.msgId) return;
+		const r = el.getBoundingClientRect();
+		const h = window.innerHeight;
+		if (r.top < h * 0.15 || r.bottom > h * 0.85) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+	};
+	center();
+	for (const t of [400, 1200]) window.setTimeout(center, t);
+	window.setTimeout(() => { citeFlash.value = c.msgId; }, 320);
+	window.setTimeout(() => { if (citeFlash.value === c.msgId) citeFlash.value = null; }, 3000);
 }
 
 const headerTabs = computed(() => room.value ? [{
@@ -631,6 +702,11 @@ const headerTabs = computed(() => room.value ? [{
 	title: planStrings.tab,
 	icon: 'ti ti-checklist',
 	dot: !planTabSeen.value,
+}] : []), ...(isTutorChat.value && modesAvailable.value ? [{
+	key: 'notes',
+	title: vt.archive.tab,
+	icon: 'ti ti-notebook',
+	dot: !archiveTabSeen.value,
 }] : []), {
 	key: 'search',
 	title: i18n.ts.search,
@@ -693,7 +769,57 @@ definePage(computed(() => {
 	margin: 0 auto;
 }
 
+// Vibes 学习档案: the message 「看原话」 came to flashes twice; the line under it says which line in the 档案
+.cited {
+	border-radius: 18px;
+	animation: citeHl 1.2s ease-out 2;
+}
+@keyframes citeHl {
+	0% { box-shadow: 0 0 0 0 rgba(242, 193, 78, .95); background: rgba(242, 193, 78, .22); }
+	45% { box-shadow: 0 0 0 10px rgba(242, 193, 78, 0); }
+	100% { box-shadow: 0 0 0 0 rgba(242, 193, 78, 0); background: transparent; }
+}
+.citeTag {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	margin: -6px 12px 0;
+	font-size: 11.5px;
+	color: color-mix(in srgb, #B8871B 76%, var(--MI_THEME-fg));
+}
+.backPill {
+	position: absolute;
+	left: 50%;
+	bottom: calc(100% + 10px);
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 36px;
+	padding: 0 16px 0 12px;
+	border: 0;
+	border-radius: 18px;
+	background: #1D2650;
+	color: #fff;
+	font: inherit;
+	font-size: 13px;
+	white-space: nowrap;
+	cursor: pointer;
+	box-shadow: 0 10px 24px -8px rgba(20, 32, 79, .5);
+	transform: translateX(-50%);
+	transition: transform .34s cubic-bezier(.16, 1, .3, 1), opacity .2s;
+}
+.backOff {
+	transform: translate(-50%, 12px);
+	opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+	.cited { animation: none; }
+}
+
 .footer {
+	position: relative;
 	width: 100%;
 	// Vibes: with the list's own 12px below the last message, about 14px between it and the message box.
 	padding-top: 2px;

@@ -4373,6 +4373,72 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
+     * Reading only: on the day of a failed exam, the learner says they finished one graded reading article (off this site), which allows 1 more exam that day.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *write:account*
+     */
+    request<E extends 'lojo/quest/ladder-read-done', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * Saves the answers so far and where the recording is (seconds), so an exam can be carried on after the page is closed. vocab picks: 0-3 = option chosen, -1 = 不认识, -2 = not answered.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *write:account*
+     */
+    request<E extends 'lojo/quest/ladder-save', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * The new 闯关 (段位考场): listening, reading and vocab lines with the band reached, what can be taken today, waiting days, today's exam chances (5 a day across the lines) and any exam left open. on: false when the server switch LOJO_LADDER is off.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *read:account*
+     */
+    request<E extends 'lojo/quest/ladder-show', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * Moves this learner's 今天 one day on, to try the next-day retest and the waiting days. Only for the usernames in the server switch LOJO_LADDER_SKIP_DAY.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *write:account*
+     */
+    request<E extends 'lojo/quest/ladder-skip-day', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * Starts an exam on a line (uses 1 of today's 5 chances) and hands out an unseen paper; an exam left open on that line (page closed, refreshed, offline) is handed back instead, at no cost. Answers are not included.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *write:account*
+     */
+    request<E extends 'lojo/quest/ladder-start', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * Hands in an exam (交卷, or 退出 which also hands in): marked on the answers given, or the saved ones when none are sent. Returns the marking with answers and the original text, what it means for the band (half a badge, up a band, or failed and how long to wait) and the line views.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *write:account*
+     */
+    request<E extends 'lojo/quest/ladder-submit', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
      * Opened the 情报站 (timeline posts): ticks Boss prep. Never gives a heart.
      * 
      * **Credential required**: *Yes* / **Permission**: *write:account*
@@ -4560,6 +4626,39 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
+     * 忘掉 one line of my 学习档案 at once. itemId: a line's id (goal.exam, topic.fav_book…), or rule.<ruleId> for one of my reminder rules. undo: send it to lojo/tutor/archive/restore within 60 seconds to put the line back.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *write:account*
+     */
+    request<E extends 'lojo/tutor/archive/delete', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * 撤销 a 忘掉 in my 学习档案: the line goes back as it was. reason when not: expired (after 60 seconds), unknown, taken (something new was written in its place meanwhile) or unavailable.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *write:account*
+     */
+    request<E extends 'lojo/tutor/archive/restore', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * My 学习档案 (the 档案 tab of the chat with Momo, contracts/archive.md): what Momo remembers about me with where each line came from, what I had her forget, her change log, per subject how it goes, topics, the last 14 days and this week; plus my scores per subject (the same as the task page; vocabulary and grammar from the gates) as subjects and my reminder rules as rules. available false: my replies do not come from Momo (no tab). ok false: Momo could not be reached or answered wrongly; the page says it cannot open now.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *read:account*
+     */
+    request<E extends 'lojo/tutor/archive/show', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
      * The AI tutor accounts, so chats with them can be marked as AI.
      * 
      * **Credential required**: *No*
@@ -4615,7 +4714,7 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * Mia on Mastra: Mia's fixed prompt, the progress card, keyword search of the learner's chat with Mia, their wordbook, the mistakes of a quest level, the mini app tools (listApps, appSpec, appCall, recentActivity: 小程序搬出社区, 2026-11-12), and the task tab tools (plan, setPlan, addTask, moveTask, setStatus, planWeek, replanFromToday, undo: 私信任务标签, 2026-11-15; recordScore: 学习计划第一版, 2026-11-20; the writes need the turn token sent with /chat or /event), and draftAgentTask (发到我的电脑, 2026-11-15: a card the learner sends from their own browser; needs the turn token too). 第 6 步 (2026-11-17): listApps takes query/category and searches the launcher's roster; appCall with a method other than GET (and a body) asks for a write the learner confirms on a card under the reply (needs the turn token). Needs the shared secret, or an admin.
+     * Mia on Mastra: Mia's fixed prompt, the progress card, keyword search of the learner's chat with Mia, their wordbook, the mistakes of a quest level, the mini app tools (listApps, appSpec, appCall, recentActivity: 小程序搬出社区, 2026-11-12), and the task tab tools (plan, setPlan, addTask, moveTask, setStatus, planWeek, replanFromToday, undo: 私信任务标签, 2026-11-15; recordScore: 学习计划第一版, 2026-11-20; the writes need the turn token sent with /chat or /event), 学习档案 (2026-11-20: studiedOn and studyDay read; setReminderRule and removeReminderRule write and need the turn token; plan and prompt carry reminderRules; 2026-11-21: studyDay answers 404 NO_SUCH_LEARNER for an unknown learner and its plan has todo (today) and minutes; rules take days, by and evidence, and a slot the learner took a Momo rule out of refuses by=momo with learner_removed), and draftAgentTask (发到我的电脑, 2026-11-15: a card the learner sends from their own browser; needs the turn token too). 第 6 步 (2026-11-17): listApps takes query/category and searches the launcher's roster; appCall with a method other than GET (and a body) asks for a write the learner confirms on a card under the reply (needs the turn token). Needs the shared secret, or an admin.
      * 
      * **Credential required**: *No*
      */
@@ -4626,7 +4725,7 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * Have the AI tutor send one of the study-plan messages to a learner now (for trying it out).
+     * Have the AI tutor send one of the study-plan messages, or the evening or weekly review, to a learner now (for trying it out).
      * 
      * **Credential required**: *Yes* / **Permission**: *write:admin:meta*
      */

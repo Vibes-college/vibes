@@ -23,4 +23,5 @@ export const MINI_APP_ICONS = [
 	'ti ti-cards',
 	'ti ti-language',
 	'ti ti-apps',
+	'ti ti-map', // 练习地图 (2026-11-21)
 ] as const;

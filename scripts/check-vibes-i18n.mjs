@@ -69,6 +69,7 @@ const SYSTEM = [
 	'lojo/apps',
 	'lojo/tutor',
 	'lojo/plan',
+	'lojo/archive',
 	'lojo/miniapps',
 	'lojo/install',
 	'lojo/learn',

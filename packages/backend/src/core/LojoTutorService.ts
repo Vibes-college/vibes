@@ -28,10 +28,15 @@ import type { MiMeta } from '@/models/Meta.js';
 import { defaultPersona, normalizePersona, PERSONA_KEY, personaHello } from '@/misc/lojo-tutor-persona.js';
 import type { TutorPersona } from '@/misc/lojo-tutor-persona.js';
 import { LojoPlanService } from '@/core/LojoPlanService.js';
+import { LojoStudyDayService } from '@/core/LojoStudyDayService.js';
 import { LojoAppsService } from '@/core/LojoAppsService.js';
 import type { AppActionRecent } from '@/misc/lojo-apps-action.js';
 import type { PlanEvent } from '@/core/LojoPlanService.js';
-import { hourIn, todayIn } from '@/misc/lojo-plan.js';
+import { hourIn, mondayOf, todayIn, validTz } from '@/misc/lojo-plan.js';
+import { emptyReviewReply, REVIEW_KEY_SECONDS, reviewDecision, reviewKey, reviewKindAt } from '@/misc/lojo-tutor-reviews.js';
+import type { ReviewKind } from '@/misc/lojo-tutor-reviews.js';
+import { ARCHIVE_GATE, archiveSubjects, normalizeArchive } from '@/misc/lojo-tutor-archive.js';
+import type { Archive, ArchiveSubject } from '@/misc/lojo-tutor-archive.js';
 import { randomBytes } from 'node:crypto';
 import type { MiLocalUser } from '@/models/User.js';
 import type Logger from '@/logger.js';
@@ -64,6 +69,8 @@ import { tutorText } from '@/misc/lojo-tutor-text.js';
 import { MODE_KEY, modeCardText, modeNoticeText, normalizeModeCard, normalizeTutorMode } from '@/misc/lojo-tutor-mode.js';
 import type { TutorMode } from '@/misc/lojo-tutor-mode.js';
 import { learnerUiLang } from '@/misc/lojo-ui-lang.js';
+import { EVIDENCE_MAX, minuteOfDayIn, normalizeRefusedSlots, normalizeReminderRule, normalizeReminderRules, nudgesKey, NUDGES_MAX, NUDGES_TTL_SECONDS, oneLine, REFUSED_KEY, refusedFor, REMINDER_KEY, reminderRuleStopping, reminderRuleSummary, sameSlot, upsertReminderRule, weekdayIn } from '@/misc/lojo-tutor-reminders.js';
+import type { NudgeKind, ReminderRule, RuleBy, StoredReminderRule } from '@/misc/lojo-tutor-reminders.js';
 import type { QuestKnowledge, QuestTry } from '@/misc/lojo-tutor-quest.js';
 import { progressCardText, RECALL_MIN_SCORE, recallText, searchTerms } from '@/misc/lojo-tutor-progress.js';
 import type { ChatHit, QuestMistakes, QuestProgressFacts, WordbookFacts } from '@/misc/lojo-tutor-progress.js';
@@ -109,6 +116,8 @@ export type QuestAskResult = 'sent' | 'already' | 'limit' | 'off' | 'away';
 const MASTRA_KEY = 'lojoTutor:mastra';
 // 私信任务标签: how long the turn token sent with /chat and /event lets Vibi's task tools write.
 const TURN_TOKEN_SECONDS = 10 * 60;
+// 学习档案: a rule deleted in the 档案 tab can come back for this long (the page offers 5 seconds; the rest is for slow networks)
+const RULE_UNDO_SECONDS = 60;
 // The marker message for one change Vibi made (the chat page draws it as a card; lojo/plan/changeCard.ts reads it).
 export const planChangeText = (summary: string, changeId: string) => `【任务改动】${summary}（改动号 ${changeId}，可以在「任务」页撤销）`;
 // 发到我的电脑 (2026-11-15): Vibi drafts an instruction for the learner's own coding agent; the chat page draws the marker
@@ -179,6 +188,7 @@ export class LojoTutorService implements OnModuleInit, OnApplicationShutdown {
 		private lojoPlanService: LojoPlanService,
 		private utilityService: UtilityService,
 		private lojoAppsService: LojoAppsService,
+		private lojoStudyDayService: LojoStudyDayService,
 	) {
 		this.logger = this.loggerService.getLogger('lojo-tutor');
 	}
@@ -347,7 +357,8 @@ export class LojoTutorService implements OnModuleInit, OnApplicationShutdown {
 		const messages = (await this.chatService.userTimeline(tutor.id, learner.id, HISTORY)).reverse();
 		const lastLearner = await this.unanswered(tutor.id, learner.id, messages, seen?.split('|')[0] ?? null);
 		if (lastLearner == null) return true; // already answered
-		const turns = this.toTurns(tutor.id, mastraFreshMessages(messages, tutor.id, seen));
+		// msgs on the learner's turns: which message each part came from (学习档案 「看原话」)
+		const turns = tutorChatTurns(tutor.id, mastraFreshMessages(messages, tutor.id, seen), { ids: true });
 		const quest = await this.questContext(tutor.id, learner.id);
 		const questTry = quest && await this.withFreshHearts(learner.id, quest.questTry);
 		const [{ card, prompts }, persona, cards, mode] = await Promise.all([this.setup(tutor.id), this.persona(learner.id), this.recentCards(learner.id), this.mode(learner.id)]);
@@ -516,6 +527,8 @@ export class LojoTutorService implements OnModuleInit, OnApplicationShutdown {
 		const hour = hourIn(tz);
 		if (!opts.force && (hour < this.hours[0] || hour >= this.hours[1])) return 'quiet hours';
 		if (proactiveSentToday(state.proactiveTimes, new Date(), tz) >= proactivePerDay()) return 'daily limit';
+		// 学习档案 D: the learner's own reminder rules (not for force)
+		if (!opts.force && await this.reminderRuleStopping(ev.userId, ev.kind, state, tz) != null) return 'rule';
 		let tasks = ev.tasks;
 		if (ev.kind === 'overdue' && !opts.force) {
 			const asked = await Promise.all(tasks.map(t => this.redisClient.exists(`lojoPlan:overdueAsked:${t.id}`)));
@@ -542,17 +555,108 @@ export class LojoTutorService implements OnModuleInit, OnApplicationShutdown {
 			const answer = normalizeTutorReply(res);
 			const out = answer.messages.slice(0, 2);
 			await this.send(tutor, learner, out, answer.voice, card.extensions.vibes?.voice);
-			// She keeps her own memory of this: her next /chat skips these messages (see replyWithMastra).
-			const seenKey = `lojoTutor:mastraSeen:${tutor.id}:${learner.id}`;
-			const seen = await this.redisClient.get(seenKey);
-			if (seen != null) await this.redisClient.set(seenKey, `${seen.split('|')[0]}|${Number(seen.split('|')[1] ?? 0) + out.length}`, 'KEEPTTL');
-			await this.markWroteFirst(tutorId, learner.id, false);
+			await this.mastraSent(tutor.id, learner.id, out.length);
+			await this.markWroteFirst(tutorId, learner.id, false, ev.kind);
 			if (ev.kind === 'overdue') for (const t of tasks) await this.redisClient.set(`lojoPlan:overdueAsked:${t.id}`, '1', 'EX', 60 * 24 * 60 * 60);
 			if (ev.kind === 'replanOffer' && ev.seenAt) await this.redisClient.set(`lojoPlan:replanOffered:${ev.userId}`, ev.seenAt, 'EX', 60 * 24 * 60 * 60);
 			this.logger.info(`plan event ${ev.kind} learner=${learner.id} messages=${out.length}${opts.force ? ' (forced)' : ''}`);
 			return 'sent';
 		} finally {
 			await this.redisClient.del(`lojoTutor:replying:${tutorId}:${ev.userId}`);
+		}
+	}
+
+	// She keeps her own memory of what she wrote first: her next /chat skips these messages (see replyWithMastra).
+	private async mastraSent(tutorId: string, learnerId: string, n: number): Promise<void> {
+		const seenKey = `lojoTutor:mastraSeen:${tutorId}:${learnerId}`;
+		const seen = await this.redisClient.get(seenKey);
+		if (seen != null) await this.redisClient.set(seenKey, `${seen.split('|')[0]}|${Number(seen.split('|')[1] ?? 0) + n}`, 'KEEPTTL');
+	}
+
+	// ---------- 学习档案 C (2026-11-21): the evening review and the weekly review (misc/lojo-tutor-reviews.ts) ----------
+
+	// Every 15-minute round: learners on Mastra whose review hour it is now. Once a day (a week) each; a round that the
+	// limit or a rule stopped is tried again in the next round of the same hour.
+	private async reviewTick(tutorId: string, learners: MiUser[]): Promise<void> {
+		let sent = 0;
+		for (const learner of learners) {
+			if (sent >= 30) break;
+			try {
+				if (!(await this.onMastra(learner.id))) continue;
+				const tz = await this.learnerTz(learner.id);
+				const kind = reviewKindAt(tz, new Date());
+				if (kind == null) continue;
+				const reason = await this.reviewEvent(tutorId, learner.id, kind);
+				if (reason === 'sent') sent++;
+				else if (reason !== 'already sent') this.logger.info(`${kind} to ${learner.id} not sent: ${reason}`);
+			} catch (err) {
+				if (await this.markDownOn(err)) break;
+				this.logger.warn(`review to ${learner.id} failed: ${err}`);
+			}
+		}
+		if (sent > 0) this.logger.info(`reviews: wrote to ${sent} learner(s)`);
+	}
+
+	private async learnerTz(learnerId: string): Promise<string> {
+		return await this.lojoPlanService.tzOf(learnerId) ?? (validTz(this.tz) ? this.tz : 'Asia/Shanghai');
+	}
+
+	// One review through /event (kind evening_review or weekly_review). The evening one carries the day (studyDay) and
+	// needs study or task-page tasks that day; the weekly one carries the week (Monday to today) and needs either that
+	// week. Momo answering [] sends nothing (and is not asked again that day). Counted in the day's limit of first
+	// messages, stopped by the learner's reminder rules, logged with the nudges.
+	// force (the admin endpoint lojo/tutor/plan-poke, for trying it out): at any hour and again; mute, the limit, the
+	// rules and an empty day still stop it.
+	public async reviewEvent(tutorId: string, learnerId: string, kind: ReviewKind, opts: { force?: boolean } = {}): Promise<string> {
+		if (!this.proactive && !opts.force) return 'switched off';
+		if (!(await this.onMastra(learnerId))) return 'not on Mastra';
+		const tz = await this.learnerTz(learnerId);
+		const now = new Date();
+		if (!opts.force && reviewKindAt(tz, now) !== kind) return 'not its hour';
+		const key = reviewKey(kind, learnerId, tz, now);
+		if (!opts.force && await this.redisClient.exists(key) === 1) return 'already sent';
+		const today = todayIn(tz, now);
+		const [state, rules, day, weekActive] = await Promise.all([
+			this.proactiveState(tutorId, learnerId),
+			this.reminderRules(learnerId),
+			kind === 'evening_review' ? this.lojoStudyDayService.studyDay(learnerId, today) : Promise.resolve(null),
+			kind === 'weekly_review' ? this.lojoStudyDayService.activeBetween(learnerId, mondayOf(today), today, tz) : Promise.resolve(false),
+		]);
+		const decision = reviewDecision({
+			kind, now, tz, muted: state.muted, proactiveTimes: state.proactiveTimes, perDay: proactivePerDay(), rules,
+			hasSomething: kind === 'evening_review' ? day != null && this.lojoStudyDayService.dayHasSomething(day) : weekActive,
+		});
+		if (!decision.ok) return decision.reason;
+		if (await this.redisClient.set(`lojoTutor:replying:${tutorId}:${learnerId}`, '1', 'EX', 120, 'NX') !== 'OK') return 'busy';
+		try {
+			if (!(await this.spendBudget())) return 'fuse';
+			const [tutor, learner] = await Promise.all([
+				this.usersRepository.findOneByOrFail({ id: tutorId }),
+				this.usersRepository.findOneByOrFail({ id: learnerId }),
+			]);
+			const [card, persona, cards, uiLang] = await Promise.all([this.card(tutorId), this.persona(learnerId), this.recentCards(learnerId), learnerUiLang(this.registryApiService, learnerId)]);
+			// No typing dots while she decides: she may have nothing to say.
+			const res = await this.postMastra('/event', learnerId, {
+				kind, summary: '', tasks: [], today, tz,
+				...(kind === 'evening_review' ? { day } : { week: { from: mondayOf(today), to: today } }),
+				now: this.nowText(), name: this.nameOf(learner), you: persona.name, cards, uiLang,
+			});
+			await this.chargeMastra(learnerId, Array.isArray(res) ? {} : res);
+			if (emptyReviewReply(res)) {
+				await this.redisClient.set(key, 'empty', 'EX', REVIEW_KEY_SECONDS);
+				this.logger.info(`${kind} learner=${learnerId}: nothing to say`);
+				return 'nothing to say';
+			}
+			const answer = normalizeTutorReply(res);
+			const out = answer.messages.slice(0, 2);
+			await this.send(tutor, learner, out, answer.voice, card.extensions.vibes?.voice);
+			await this.mastraSent(tutorId, learnerId, out.length);
+			await this.markWroteFirst(tutorId, learnerId, false, kind);
+			await this.redisClient.set(key, 'sent', 'EX', REVIEW_KEY_SECONDS);
+			this.logger.info(`${kind} learner=${learnerId} messages=${out.length}${opts.force ? ' (forced)' : ''}`);
+			return 'sent';
+		} finally {
+			await this.redisClient.del(`lojoTutor:replying:${tutorId}:${learnerId}`);
 		}
 	}
 
@@ -661,6 +765,7 @@ export class LojoTutorService implements OnModuleInit, OnApplicationShutdown {
 			const decision = proactiveDecision(state, new Date(), { tz: this.tz, startHour: this.hours[0], endHour: this.hours[1], perDay: proactivePerDay() });
 			if (!decision.ok) continue;
 			try {
+				if (await this.reminderRuleStopping(learner.id, 'checkin', state, null) != null) continue;
 				if (await this.writeFirst(tutorId, learner.id)) sent++;
 			} catch (err) {
 				if (await this.markDownOn(err)) break;
@@ -668,6 +773,7 @@ export class LojoTutorService implements OnModuleInit, OnApplicationShutdown {
 			}
 		}
 		if (sent > 0) this.logger.info(`wrote first to ${sent} learner(s)`);
+		await this.reviewTick(tutorId, learners).catch(err => this.logger.warn(`reviews failed: ${err}`));
 	}
 
 	// Also used by the admin endpoint lojo/tutor/poke to try it out.
@@ -704,7 +810,7 @@ export class LojoTutorService implements OnModuleInit, OnApplicationShutdown {
 			const answer = await this.whileTyping(learnerId, tutorId, () => this.lojoEnglishService.chatJson([{ role: 'system', content: system }, ...turns, { role: 'system', content: context }], 0.9, 600, normalizeTutorReply, `tutor.first learner=${learnerId}`));
 			await this.send(tutor, learner, unanswered ? answer.messages : answer.messages.slice(0, 2), answer.voice, card.extensions.vibes?.voice);
 			if (!unanswered) {
-				await this.markWroteFirst(tutorId, learnerId, true);
+				await this.markWroteFirst(tutorId, learnerId, true, 'checkin');
 			} else {
 				await this.markAnswered(tutorId, learnerId, recent.findLast(m => m.fromUserId === learnerId)?.id);
 				this.maybeUpdateMemory(tutorId, learnerId, false).catch(err => this.logger.warn(`notes update failed: ${err}`));
@@ -960,7 +1066,7 @@ export class LojoTutorService implements OnModuleInit, OnApplicationShutdown {
 	}
 
 	// She wrote first (a check-in or a plan message): counts toward the day's limit and the "waiting for a reply" rules.
-	private async markWroteFirst(tutorId: string, learnerId: string, checkIn: boolean): Promise<void> {
+	private async markWroteFirst(tutorId: string, learnerId: string, checkIn: boolean, kind: NudgeKind): Promise<void> {
 		const key = this.stateKey(tutorId, learnerId);
 		const now = Date.now();
 		const times = (await this.redisClient.hget(key, 'proactiveTimes') ?? '').split(',').filter(x => x !== '');
@@ -970,6 +1076,98 @@ export class LojoTutorService implements OnModuleInit, OnApplicationShutdown {
 			...(checkIn ? { lastCheckInAt: now } : {}),
 		});
 		await this.redisClient.hincrby(key, 'unanswered', 1);
+		await this.redisClient.multi()
+			.lpush(nudgesKey(learnerId), JSON.stringify({ kind, at: now, tutorId }))
+			.ltrim(nudgesKey(learnerId), 0, NUDGES_MAX - 1)
+			.expire(nudgesKey(learnerId), NUDGES_TTL_SECONDS)
+			.exec();
+	}
+
+	// 学习档案 D: the learner's reminder rules (misc/lojo-tutor-reminders.ts), checked again on every read.
+	public async reminderRules(learnerId: string): Promise<StoredReminderRule[]> {
+		const item = await this.registryApiService.getItem(learnerId, null, SCOPE, REMINDER_KEY);
+		return normalizeReminderRules(item?.value);
+	}
+
+	// From Momo (pilot-tool setReminderRule, with the turn token): a rule of the same kind on the same days is replaced
+	// (replaced: its id). summary: the rule in one line, in the learner's interface language.
+	// by momo (she noticed it herself): needs evidence; refused in a slot the learner took her rule out of
+	// (learner_removed), and never replaces a rule the learner said themselves (learner_rule).
+	public async setReminderRule(learnerId: string, raw: unknown, quote: string, by: RuleBy = 'learner', evidence: string | null = null): Promise<{ ok: true; ruleId: string; summary: string; replaced: string | null } | { ok: false; reason: string }> {
+		const rule: ReminderRule | null = normalizeReminderRule(raw);
+		if (rule == null) return { ok: false, reason: 'bad rule' };
+		const why = by === 'momo' ? oneLine(evidence ?? '', EVIDENCE_MAX) : '';
+		if (by === 'momo' && why === '') return { ok: false, reason: 'evidence required' };
+		const [rules, refused] = await Promise.all([this.reminderRules(learnerId), this.refusedSlots(learnerId)]);
+		if (refusedFor(refused, rule, by)) return { ok: false, reason: 'learner_removed' };
+		if (by === 'momo' && rules.some(r => r.by === 'learner' && sameSlot(r.rule, rule))) return { ok: false, reason: 'learner_rule' };
+		const item: StoredReminderRule = { ruleId: this.idService.gen(), rule, quote: oneLine(quote, 200), at: new Date().toISOString(), by, evidence: by === 'momo' ? why : null };
+		const next = upsertReminderRule(rules, item);
+		if (next == null) return { ok: false, reason: 'too many rules' };
+		await this.registryApiService.set(learnerId, null, SCOPE, REMINDER_KEY, next.rules);
+		const lang = await learnerUiLang(this.registryApiService, learnerId);
+		return { ok: true, ruleId: item.ruleId, summary: reminderRuleSummary(rule, lang), replaced: next.replaced };
+	}
+
+	// From Momo (pilot-tool removeReminderRule): the learner asked in the chat. Not remembered as refused.
+	public async removeReminderRule(learnerId: string, ruleId: string): Promise<{ ok: boolean; reason?: string }> {
+		const rules = await this.reminderRules(learnerId);
+		if (!rules.some(r => r.ruleId === ruleId)) return { ok: false, reason: 'no such rule' };
+		await this.registryApiService.set(learnerId, null, SCOPE, REMINDER_KEY, rules.filter(r => r.ruleId !== ruleId));
+		return { ok: true };
+	}
+
+	public async refusedSlots(learnerId: string) {
+		const item = await this.registryApiService.getItem(learnerId, null, SCOPE, REFUSED_KEY);
+		return normalizeRefusedSlots(item?.value);
+	}
+
+	// The learner deleting a rule in their 档案 tab (lojo/tutor/archive/delete): gone at once, kept 60 seconds in redis
+	// for 撤销. One Momo noticed goes on the refused list, so she does not put it back. undo: the token for restore.
+	public async learnerRemoveRule(learnerId: string, ruleId: string): Promise<{ ok: true; undo: string; text: string } | { ok: false; reason: string }> {
+		const rules = await this.reminderRules(learnerId);
+		const gone = rules.find(r => r.ruleId === ruleId);
+		if (gone == null) return { ok: false, reason: 'unknown' };
+		await this.registryApiService.set(learnerId, null, SCOPE, REMINDER_KEY, rules.filter(r => r !== gone));
+		if (gone.by === 'momo') {
+			const refused = await this.refusedSlots(learnerId);
+			await this.registryApiService.set(learnerId, null, SCOPE, REFUSED_KEY, normalizeRefusedSlots([...refused, { rule: gone.rule, at: new Date().toISOString() }]));
+		}
+		const undo = randomBytes(9).toString('base64url');
+		await this.redisClient.set(`lojoTutor:ruleUndo:${learnerId}:${undo}`, JSON.stringify(gone), 'EX', RULE_UNDO_SECONDS);
+		const lang = await learnerUiLang(this.registryApiService, learnerId);
+		return { ok: true, undo, text: reminderRuleSummary(gone.rule, lang) };
+	}
+
+	// 撤销 within 60 seconds: the rule goes back as it was (replacing one put in its slot meanwhile), and off the refused list.
+	public async learnerRestoreRule(learnerId: string, undo: string): Promise<{ ok: true } | { ok: false; reason: 'expired' | 'unknown' }> {
+		if (!/^[\w-]{1,32}$/.test(undo)) return { ok: false, reason: 'unknown' };
+		const key = `lojoTutor:ruleUndo:${learnerId}:${undo}`;
+		const raw = await this.redisClient.get(key);
+		if (raw == null) return { ok: false, reason: 'expired' };
+		await this.redisClient.del(key);
+		const back = normalizeReminderRules([JSON.parse(raw)])[0] as StoredReminderRule | undefined;
+		if (back == null) return { ok: false, reason: 'unknown' };
+		const next = upsertReminderRule(await this.reminderRules(learnerId), back);
+		if (next == null) return { ok: false, reason: 'unknown' };
+		await this.registryApiService.set(learnerId, null, SCOPE, REMINDER_KEY, next.rules);
+		if (back.by === 'momo') {
+			const refused = await this.refusedSlots(learnerId);
+			await this.registryApiService.set(learnerId, null, SCOPE, REFUSED_KEY, refused.filter(r => !sameSlot(r.rule, back.rule)));
+		}
+		return { ok: true };
+	}
+
+	// The first of the learner's rules that stops this message now, else null. tz: the learner's (the plan's) when the
+	// caller has it; sentToday is counted in that day.
+	private async reminderRuleStopping(learnerId: string, kind: NudgeKind, state: ProactiveState, tz: string | null): Promise<StoredReminderRule | null> {
+		const rules = await this.reminderRules(learnerId);
+		if (rules.length === 0) return null;
+		const zone = tz ?? await this.lojoPlanService.tzOf(learnerId) ?? this.tz;
+		const now = new Date();
+		const stop = reminderRuleStopping(rules, kind, { minute: minuteOfDayIn(zone, now), sentToday: proactiveSentToday(state.proactiveTimes, now, zone), weekday: weekdayIn(zone, now) });
+		if (stop != null) this.logger.info(`${kind} to ${learnerId} not sent: rule (${stop.ruleId}, ${stop.rule.kind})`);
+		return stop;
 	}
 
 	private async card(tutorId: string): Promise<TutorCard> {
@@ -1147,6 +1345,85 @@ export class LojoTutorService implements OnModuleInit, OnApplicationShutdown {
 	// Whether the learner's replies come from Momo on Mastra, the only one who knows the modes (the menu shows only then).
 	public async modesAvailable(learnerId: string): Promise<boolean> {
 		return this.tutors.length > 0 && await this.onMastra(learnerId);
+	}
+
+	// ---------- 学习档案 B (contracts/archive.md): the learner's own 档案 tab ----------
+
+	// Momo's archive endpoints: the shared secret, no turn token (nothing here changes her plan tools), 15 seconds.
+	private async momoArchive(path: '/archive' | '/archive/delete' | '/archive/restore', body: Record<string, unknown>): Promise<unknown> {
+		const r = await fetch(`${this.mastraUrl}${path}`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ secret: this.mastraSecret, ...body }),
+			signal: AbortSignal.timeout(15 * 1000),
+		});
+		if (!r.ok) throw new Error(`HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
+		return await r.json();
+	}
+
+	// The page in one answer: Momo's words, then the community's numbers (the task page's scores, the gates' vocabulary
+	// and grammar lines) and the reminder rules. available false: not on Momo (no tab). ok false: Momo did not answer or
+	// answered something that is not an archive; the page then says 「档案暂时打不开」, never half a page.
+	public async archive(learnerId: string): Promise<
+		| { available: false }
+		| { available: true; ok: false }
+		| (Archive & { available: true; ok: true; subjects: ArchiveSubject[]; rules: { ruleId: string; text: string; quote: string | null; at: string; by: 'learner' | 'momo'; evidence: string | null }[] })
+	> {
+		if (!(await this.modesAvailable(learnerId))) return { available: false };
+		const lang = await learnerUiLang(this.registryApiService, learnerId);
+		const [raw, plan, levels, rules] = await Promise.all([
+			this.momoArchive('/archive', { learnerId, lang }).catch(err => {
+				this.logger.warn(`archive of ${learnerId}: Momo did not answer: ${err}`);
+				return null;
+			}),
+			this.lojoPlanService.subjectsOf(learnerId),
+			this.lojoGateService.lineLevels(learnerId, ARCHIVE_GATE.course, [ARCHIVE_GATE.vocab, ARCHIVE_GATE.grammar]),
+			this.reminderRules(learnerId),
+		]);
+		const archive = normalizeArchive(raw);
+		if (archive == null) {
+			if (raw != null) this.logger.warn(`archive of ${learnerId}: Momo's answer is not an archive`);
+			return { available: true, ok: false };
+		}
+		return {
+			...archive, available: true, ok: true,
+			subjects: archiveSubjects(plan?.skills ?? null, plan?.weak ?? null, { vocab: levels.get(ARCHIVE_GATE.vocab) ?? null, grammar: levels.get(ARCHIVE_GATE.grammar) ?? null }),
+			rules: rules.map(r => ({ ruleId: r.ruleId, text: reminderRuleSummary(r.rule, lang), quote: r.quote === '' ? null : r.quote, at: r.at, by: r.by, evidence: r.evidence })),
+		};
+	}
+
+	// 忘掉 in the 档案 tab. rule.<ruleId>: one of the learner's reminder rules, deleted here (undo starts with rule:);
+	// anything else is Momo's and goes to her. undo: good for 60 seconds (the page offers 5).
+	public async archiveDelete(learnerId: string, itemId: string): Promise<{ ok: true; undo: string } | { ok: false; reason: string }> {
+		if (itemId.startsWith('rule.')) {
+			const r = await this.learnerRemoveRule(learnerId, itemId.slice('rule.'.length));
+			return r.ok ? { ok: true, undo: `rule:${r.undo}` } : r;
+		}
+		if (!(await this.modesAvailable(learnerId))) return { ok: false, reason: 'unavailable' };
+		try {
+			const res = await this.momoArchive('/archive/delete', { learnerId, itemId }) as { ok?: unknown; undo?: unknown; reason?: unknown } | null;
+			if (res?.ok === true && typeof res.undo === 'string' && res.undo !== '' && res.undo.length <= 200 && !res.undo.startsWith('rule:')) return { ok: true, undo: res.undo };
+			return { ok: false, reason: typeof res?.reason === 'string' ? res.reason.slice(0, 40) : 'failed' };
+		} catch (err) {
+			this.logger.warn(`archive delete for ${learnerId}: Momo did not answer: ${err}`);
+			return { ok: false, reason: 'unavailable' };
+		}
+	}
+
+	// 撤销: by the undo's prefix, to the reminder rules here or to Momo. reason: expired, unknown, taken (something new
+	// was written in its place meanwhile; Momo never overwrites it) or unavailable.
+	public async archiveRestore(learnerId: string, undo: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+		if (undo.startsWith('rule:')) return await this.learnerRestoreRule(learnerId, undo.slice('rule:'.length));
+		if (!(await this.modesAvailable(learnerId))) return { ok: false, reason: 'unavailable' };
+		try {
+			const res = await this.momoArchive('/archive/restore', { learnerId, undo }) as { ok?: unknown; reason?: unknown } | null;
+			if (res?.ok === true) return { ok: true };
+			const reason = typeof res?.reason === 'string' && ['expired', 'unknown', 'taken'].includes(res.reason) ? res.reason : 'unknown';
+			return { ok: false, reason };
+		} catch (err) {
+			this.logger.warn(`archive restore for ${learnerId}: Momo did not answer: ${err}`);
+			return { ok: false, reason: 'unavailable' };
+		}
 	}
 
 	private async saveMode(learnerId: string, mode: TutorMode): Promise<TutorMode> {

@@ -49,7 +49,7 @@ import {
 import type { QuestRow } from '@/misc/lojo-quest-learner.js';
 import {
 	questDeadlineOf as deadlineOf, questFinishProbe, questPack, questPackChapter, questPlacementState, questPublicQuestion as publicQuestion, questTimedOf as timedOf,
-	questTryOut, questTryRules as rulesOf, questWithDemos as withDemos,
+	questPracticeOnly, questTryOut, questTryRules as rulesOf, questWithDemos as withDemos,
 } from '@/misc/lojo-quest-pack.js';
 import type { QuestMistakes, QuestProgressFacts } from '@/misc/lojo-tutor-progress.js';
 import {
@@ -448,7 +448,8 @@ export class LojoQuestService implements OnModuleInit, OnApplicationShutdown {
 			return r;
 		});
 		const [logs, wordbookLow, openTimed] = await Promise.all([this.todayLogs(this.db, userId, now), this.wordbookLow(userId, now), this.openTimed(userId)]);
-		return { ...this.pack(row, logs, now, wordbookLow, openTimed), route: routeView == null ? null : withDemos(routeView) };
+		// practiceOnly：闯关新样子开着，这张地图是「练习地图」（不扣心、不算段位），页面藏掉心（2026-11-21）
+		return { ...this.pack(row, logs, now, wordbookLow, openTimed), route: routeView == null ? null : withDemos(routeView), practiceOnly: questPracticeOnly() };
 	}
 
 	// A timed try still open (the page was reloaded or put away): the page goes back into it, the clock still running.
@@ -1227,7 +1228,9 @@ export class LojoQuestService implements OnModuleInit, OnApplicationShutdown {
 			this.tickPrep(row, 'gear');
 			let reason: string | null = null;
 			let refilled = false;
-			if (NO_HEART_APPS.includes(p.app)) reason = 'noHeartApp';
+			// 闯关新样子开着：心不再是「每次答错扣一颗」，练完一组不补心（新闯关里「先练一组」看的是这条 set 记录）
+			if (questPracticeOnly()) reason = 'ladder';
+			else if (NO_HEART_APPS.includes(p.app)) reason = 'noHeartApp';
 			else if (row.hearts >= MAX_HEARTS) reason = 'full';
 			else if (logs.some(l => l.kind === 'refill' && l.ref === 'gear')) reason = 'pathUsed';
 			else {
@@ -1238,6 +1241,15 @@ export class LojoQuestService implements OnModuleInit, OnApplicationShutdown {
 			const streak = await this.streak(em, row, now);
 			await this.save(em, row, now);
 			return { counted: true, refilled, reason, hearts: row.hearts, items, streak };
+		});
+	}
+
+	// 闯关新样子开考一场，也算今天学了（连续天数）。LojoLadderService 调。
+	public async countDay(userId: string, now: Date): Promise<void> {
+		await this.db.transaction(async em => {
+			const row = await this.lock(em, userId, now);
+			const s = await this.streak(em, row, now);
+			if (s.changed) await this.save(em, row, now);
 		});
 	}
 
