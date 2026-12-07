@@ -24,6 +24,10 @@ const signedInPages = [
 	// the bottom bar's 攻略 tab (the route-map page and its map code were also here until the page was removed, 2026-11-17)
 	() => import('@/pages/lojo/guides/index.vue'),
 	() => import('@/pages/lojo/guides/detail.vue'),
+	// 成长 (/grow, the 园 garden): load it hidden in the background so tapping the seedling only shows it (2026-12-07,
+	// the founder: "点进 grow 板块还需要加载……肯定是不需要加载、零延迟的呀"). It draws nothing while hidden; see lojo/grow-frame.ts.
+	() => import('@/pages/lojo/grow.vue'),
+	() => import('@/lojo/grow-frame.js').then(m => m.preloadGrow()),
 ];
 
 const visitorPages = [
