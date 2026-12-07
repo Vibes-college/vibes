@@ -24,6 +24,10 @@
 
 每一处改动见提交历史。和 Misskey 2026.10.0 原版的全部差别：[对比](https://github.com/Vibes-college/vibes/compare/misskey-2026.10.0...main)。
 
+**2026-12-07 清晨的同步**（正式站 12-07 04:08 PT 这一版）：
+- 点进「成长」不跳：园还没准备好的那一下（刚打开社区就点小芽、别的设备改过园要重新打开），社区先垫一张园「上次的样子」（园自己画好存在手机上，只给同一个账号、同样大的屏用），园好了再淡进来，中间不出「正在打开」的卡片，也不白一下。代码在 `packages/frontend/src/lojo/grow-frame.ts`。
+- 手机上成长里的底栏：进来时底栏收起，最下面留一道小横条；点一下或往上划，底栏升起来（小芽亮着），点「首页」「攻略」直接过去，再点小芽回来园还是原样；碰一下园底栏就收回去；拉开这周的任务时底栏和小横条都让开；第一次进来小横条跳一下并提示一句。电脑上不变。代码在 `packages/frontend/src/pages/lojo/grow.vue`、`packages/frontend/src/ui/universal.vue`，提示文字在 `packages/frontend/src/lojo/locales/nav.ts`。
+
 **2026-12-07 的同步**（正式站 12-07 00:45 PT 这一版）：
 - 「成长」秒开：登录以后，社区空下来时在后台先把园装好（藏着、不画画面、不挡首页），点小芽直接亮出来，不再每次重新加载；去做某一关再返回，园还在原来那一周。代码在 `packages/frontend/src/lojo/grow-frame.ts`（全站只有一个园的框）、`packages/frontend/src/lojo/prefetch.ts`（空下来时预先装）和 `packages/frontend/src/pages/lojo/grow.vue`（只负责亮出、藏起）。
 

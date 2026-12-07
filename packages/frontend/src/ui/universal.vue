@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.root, { '_forceShrinkSpacer': deviceKind === 'smartphone' }]">
+<div :class="[$style.root, { '_forceShrinkSpacer': deviceKind === 'smartphone' }]" data-vibes-root>
 	<XTitlebar v-if="prefer.r.showTitlebar.value" style="flex-shrink: 0;"/>
 
 	<div :class="$style.nonTitlebarArea">
@@ -81,6 +81,7 @@ import { DI } from '@/di.js';
 import { shouldSuggestReload } from '@/utility/reload-suggest.js';
 import { vibiShown } from '@/lojo/agent/state.js';
 import { keyboardOpen, watchKeyboard } from '@/lojo/keyboard.js';
+import { bindGrowChrome } from '@/lojo/grow-frame.js';
 
 const XWidgets = defineAsyncComponent(() => import('./_common_/widgets.vue'));
 const XStatusBars = defineAsyncComponent(() => import('@/ui/_common_/statusbars.vue'));
@@ -92,6 +93,8 @@ const isGuideList = computed(() => mainRouter.currentRoute.value.path === '/guid
 const isQuest = computed(() => mainRouter.currentRoute.value.path === '/quest');
 // 私信页（和 Mia 聊天）：往上翻记录时底栏收起，回到底部再出来，跟时间线同一套（创始人 11-11）。标题栏和输入框不收（PageWithHeader 的 reversed）
 const isChat = computed(() => /^\/chat\/(user|room)\//.test(mainRouter.currentRoute.value.path));
+// 成长（/grow，园）：一进来底栏收着，最底下一道小横杠叫它出来（创始人 12-07 挑「甲」）。小横杠在 lojo/grow-frame.ts
+const isGrow = computed(() => mainRouter.currentRoute.value.name === 'lojo-grow');
 
 const DESKTOP_THRESHOLD = 1100;
 const MOBILE_THRESHOLD = 500;
@@ -103,7 +106,7 @@ const isMobile = ref(deviceKind === 'smartphone' || window.innerWidth <= MOBILE_
 
 function onResize() {
 	isMobile.value = deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD;
-	timelineChromeHidden.value = false;
+	timelineChromeHidden.value = isGrow.value;
 }
 
 const pageMetadata = ref<null | PageMetadata>(null);
@@ -124,12 +127,13 @@ provideMetadataReceiver((metadataGetter) => {
 provideReactiveMetadata(pageMetadata);
 
 const drawerMenuShowing = ref(false);
-const timelineChromeEnabled = computed(() => !!$i && isMobile.value && (isRoot.value || isGuideList.value || isQuest.value || isChat.value) && !pageMetadata.value?.hideMobileFooter);
+const timelineChromeEnabled = computed(() => !!$i && isMobile.value && (isRoot.value || isGuideList.value || isQuest.value || isChat.value || isGrow.value) && !pageMetadata.value?.hideMobileFooter);
 const timelineChromeHidden = ref(false);
 const timelineChromeBlocked = computed(() => drawerMenuShowing.value || widgetsShowing.value || os.popups.value.length > 0);
 provide(DI.mobileTimelineChrome, { enabled: timelineChromeEnabled, blocked: timelineChromeBlocked, hidden: timelineChromeHidden });
+bindGrowChrome({ enabled: timelineChromeEnabled, blocked: timelineChromeBlocked, hidden: timelineChromeHidden });
 watch([timelineChromeEnabled, timelineChromeBlocked], () => {
-	timelineChromeHidden.value = false;
+	timelineChromeHidden.value = isGrow.value;
 });
 
 function onKeydown(event: KeyboardEvent) {
@@ -162,7 +166,7 @@ onBeforeUnmount(() => {
 
 mainRouter.on('change', () => {
 	drawerMenuShowing.value = false;
-	timelineChromeHidden.value = false;
+	timelineChromeHidden.value = isGrow.value;
 });
 
 if (window.innerWidth > 1024) {

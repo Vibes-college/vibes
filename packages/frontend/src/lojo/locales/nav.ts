@@ -14,6 +14,8 @@ const zh = {
 	studio: '创作台',
 	openSource: '开源与致谢',
 	showFooter: '叫出底栏',
+	// 成长页第一次进来，底栏收着时弹一次（12-07）
+	growBarTip: '底栏收起来了，要用就点最下面那道小横条',
 	tlFollowing: '关注',
 	tlEveryone: '全站',
 	tlChannels: '频道',
@@ -29,6 +31,7 @@ const en: typeof zh = {
 	studio: 'Studio',
 	openSource: 'Open source & credits',
 	showFooter: 'Show the bottom bar',
+	growBarTip: 'The bottom bar is tucked away. Tap the little bar at the very bottom to bring it back.',
 	tlFollowing: 'Following',
 	tlEveryone: 'Everyone',
 	tlChannels: 'Channels',
