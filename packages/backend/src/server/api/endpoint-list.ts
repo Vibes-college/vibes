@@ -500,6 +500,7 @@ export * as 'lojo/gates/submit' from './endpoints/lojo/gates/submit.js';
 export * as 'lojo/gates/placement' from './endpoints/lojo/gates/placement.js';
 export * as 'lojo/gates/import' from './endpoints/lojo/gates/import.js';
 export * as 'lojo/gates/peers' from './endpoints/lojo/gates/peers.js';
+export * as 'lojo/grow/passed' from './endpoints/lojo/grow/passed.js';
 export * as 'lojo/quest/show' from './endpoints/lojo/quest/show.js';
 export * as 'lojo/quest/start' from './endpoints/lojo/quest/start.js';
 export * as 'lojo/quest/answer' from './endpoints/lojo/quest/answer.js';

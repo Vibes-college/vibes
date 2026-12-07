@@ -19,6 +19,8 @@ const zh = {
 	noStation: '没有找到这一站。',
 	notOpen: (line: string) => `${line}线还没开放，先去闯别的线吧。`,
 	backToMap: '回闯关',
+	// opened from 成长 (/grow): back to the garden
+	backToGrow: '回成长',
 	retry: '重试',
 
 	// intro
@@ -261,6 +263,7 @@ const en: typeof zh = {
 	noStation: 'We couldn’t find this stop.',
 	notOpen: line => `The ${line} line isn’t open yet. Try another line for now.`,
 	backToMap: 'Back to the quest',
+	backToGrow: 'Back to Grow',
 	retry: 'Try again',
 
 	part: 'Like the real test',

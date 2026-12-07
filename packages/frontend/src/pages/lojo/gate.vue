@@ -15,7 +15,7 @@ here before. -->
 
 		<div v-else-if="phase === 'missing'" :class="$style.notice" role="alert">
 			<p>{{ problem }}</p>
-			<MkButton rounded @click="toMap"><i class="ti ti-map-2"></i> {{ gateLabels.backToMap }}</MkButton>
+			<MkButton rounded @click="toMap"><i :class="fromGrow ? 'ti ti-seedling' : 'ti ti-map-2'"></i> {{ fromGrow ? gateLabels.backToGrow : gateLabels.backToMap }}</MkButton>
 		</div>
 
 		<template v-else-if="pack && line">
@@ -190,6 +190,7 @@ here before. -->
 				:previous="info?.previous ?? null"
 				:earlier="earlier"
 				:sets="setCount"
+				:grow="fromGrow"
 				@again="begin"
 				@back="toMap"
 				@go="go"
@@ -228,6 +229,9 @@ const props = defineProps<{ course: string; station: string }>();
 const fromQuery = new URLSearchParams(window.location.search);
 const questStation = fromQuery.get('quest');
 const questSets = (fromQuery.get('sets') ?? '').split(',').map(s => s.trim()).filter(s => /^[A-Za-z0-9]{1,4}$/.test(s)).slice(0, 8);
+// Opened from 成长 (/gate/ielts/1.4?from=grow&sets=A): that block's own set, and back goes to the garden (2026-12-07:
+// the learner ticks the block there himself; the garden asks lojo/grow/passed whether this set was passed).
+const fromGrow = fromQuery.get('from') === 'grow';
 
 // A placement test hands in two papers: after the first comes 'between', then the second.
 type Phase = 'loading' | 'missing' | 'intro' | 'preparing' | 'between' | 'preparingSecond' | 'test' | 'submitting' | 'result';
@@ -423,7 +427,7 @@ async function begin() {
 	phase.value = 'preparing';
 	const slowTimer = window.setTimeout(() => { slow.value = true; }, 4000);
 	try {
-		const next = placement.value != null ? await startPlacement(props.course, placement.value) : await startGate(props.course, props.station, questStation ? questSets : []);
+		const next = placement.value != null ? await startPlacement(props.course, placement.value) : await startGate(props.course, props.station, questStation || fromGrow ? questSets : []);
 		setUp(next);
 		known.value = { total: next.total, pass: next.pass, time: next.time };
 		phase.value = 'test';
@@ -500,6 +504,7 @@ async function handIn(timeUp = false) {
 // Back to 闯关: the level this gate was opened from; otherwise the level for this station (after a placement test, the
 // station it put the learner at), or the 闯关 map. The route-map page this used to go back to was removed 2026-11-17.
 function toMap() {
+	if (fromGrow) { router.pushByPath('/grow'); return; }
 	if (questStation) { router.pushByPath(`/quest?level=${encodeURIComponent(questStation)}&from=gate`); return; }
 	const at = placement.value != null ? result.value?.placement?.placedAt ?? null : props.station;
 	router.pushByPath(questUrlForStation(at));

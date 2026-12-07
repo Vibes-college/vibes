@@ -548,6 +548,8 @@ import type {
 	LojoGemsConfigResponse,
 	LojoGemsGrantInviteRequest,
 	LojoGemsGrantInviteResponse,
+	LojoGrowPassedRequest,
+	LojoGrowPassedResponse,
 	LojoGuidesBookmarkRequest,
 	LojoGuidesBookmarkResponse,
 	LojoGuidesCommentsCreateRequest,
@@ -1229,6 +1231,7 @@ export type Endpoints = {
 	'lojo/gems/admin-show': { req: LojoGemsAdminShowRequest; res: LojoGemsAdminShowResponse };
 	'lojo/gems/config': { req: LojoGemsConfigRequest; res: LojoGemsConfigResponse };
 	'lojo/gems/grant-invite': { req: LojoGemsGrantInviteRequest; res: LojoGemsGrantInviteResponse };
+	'lojo/grow/passed': { req: LojoGrowPassedRequest; res: LojoGrowPassedResponse };
 	'lojo/guides/bookmark': { req: LojoGuidesBookmarkRequest; res: LojoGuidesBookmarkResponse };
 	'lojo/guides/comments/create': { req: LojoGuidesCommentsCreateRequest; res: LojoGuidesCommentsCreateResponse };
 	'lojo/guides/comments/delete': { req: LojoGuidesCommentsDeleteRequest; res: LojoGuidesCommentsDeleteResponse };

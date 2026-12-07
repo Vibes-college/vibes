@@ -24,6 +24,10 @@
 
 每一处改动见提交历史。和 Misskey 2026.10.0 原版的全部差别：[对比](https://github.com/Vibes-college/vibes/compare/misskey-2026.10.0...main)。
 
+**2026-12-07 早上的同步**（正式站 12-07 07:32 PT 这一版）：
+- 园里点 ✓ 先查过没过：在社区做完一关回到园里不会自动勾上，学员自己点 ✓，园去问社区「这个人过没过这一关」。新接口 `lojo/grow/passed` 只回答问到的那几样（套题有没有过、整套卷最好成绩、练习地图上的格子什么时候过的），不回别的。代码在 `packages/backend/src/misc/lojo-garden.ts` 和 `packages/backend/src/server/api/endpoints/lojo/grow/passed.ts`，测试在 `packages/backend/test/unit/LojoGarden.ts`。
+- 从园里进的关（链接带 `?from=grow`），交卷后的按钮是「回成长」，点了回 `/grow`；平常进来照旧「回闯关」。代码在 `packages/frontend/src/pages/lojo/gate.vue`、`gate.result.vue`，按钮文字在 `packages/frontend/src/lojo/gates/labels.ts`。
+
 **2026-12-07 清晨的同步**（正式站 12-07 04:08 PT 这一版）：
 - 点进「成长」不跳：园还没准备好的那一下（刚打开社区就点小芽、别的设备改过园要重新打开），社区先垫一张园「上次的样子」（园自己画好存在手机上，只给同一个账号、同样大的屏用），园好了再淡进来，中间不出「正在打开」的卡片，也不白一下。代码在 `packages/frontend/src/lojo/grow-frame.ts`。
 - 手机上成长里的底栏：进来时底栏收起，最下面留一道小横条；点一下或往上划，底栏升起来（小芽亮着），点「首页」「攻略」直接过去，再点小芽回来园还是原样；碰一下园底栏就收回去；拉开这周的任务时底栏和小横条都让开；第一次进来小横条跳一下并提示一句。电脑上不变。代码在 `packages/frontend/src/pages/lojo/grow.vue`、`packages/frontend/src/ui/universal.vue`，提示文字在 `packages/frontend/src/lojo/locales/nav.ts`。

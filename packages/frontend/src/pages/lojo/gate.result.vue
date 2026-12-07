@@ -47,7 +47,7 @@ what went wrong, the answers and the transcript. A vocabulary paper also lists t
 			</MkButton>
 		</template>
 		<MkButton rounded large @click="emit('back')">
-			<i class="ti ti-map-2" aria-hidden="true"></i> {{ gateLabels.backToMap }}
+			<i :class="grow ? 'ti ti-seedling' : 'ti ti-map-2'" aria-hidden="true"></i> {{ grow ? gateLabels.backToGrow : gateLabels.backToMap }}
 		</MkButton>
 	</div>
 
@@ -153,6 +153,8 @@ const props = defineProps<{
 	earlier?: { result: GateResult; attempt: GateAttempt } | null;
 	// how many sets the station has (from the map's progress), when known
 	sets?: number | null;
+	// opened from 成长: the back button says so and has its seedling
+	grow?: boolean;
 }>();
 
 const emit = defineEmits<{
