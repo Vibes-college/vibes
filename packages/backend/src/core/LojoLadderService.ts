@@ -25,6 +25,10 @@ import {
 } from '@/misc/lojo-ladder.js';
 import type { LadderLine, LadderOutcome, LadderState } from '@/misc/lojo-ladder.js';
 import {
+	FULL_LINE, fullAccepts, fullBand, fullBandLabel, fullCanStart, fullDeadline, fullPick, fullRank, fullWeak, markFull, publicFull,
+} from '@/misc/lojo-ladder-full.js';
+import type { FullKind, FullMark, FullRank, GateFull } from '@/misc/lojo-ladder-full.js';
+import {
 	LADDER_VOCAB_KIND, LADDER_VOCAB_NEED, clearLadderVocab, ladderVocabMeaning, ladderVocabProblems, ladderVocabReady, makeLadderVocabPaper,
 	publicLadderVocab, scoreLadderVocab, setLadderVocab,
 } from '@/misc/lojo-ladder-vocab.js';
@@ -45,13 +49,20 @@ type GateAnswer = { n: number; value: string };
 // 词汇卷每题选的：0–3 选了第几个意思，-1「不认识」，-2 没答
 type Progress = { answers?: GateAnswer[]; picks?: number[]; pos?: number };
 type Attempt = MiLojoLadderAttempt;
-type StoredResult = { outcome: PageOutcome; score: number; total: number; passed: boolean };
+// 整套阅读卷的一场（round 0，band 记套号）：paper 里只记套号和限时，卷子在课程里
+type FullPaper = { full: string; time: number };
+// marks：每题对错只留在服务器，不给页面（交卷后不给看答案）
+type StoredResult = { outcome: PageOutcome; score: number; total: number; passed: boolean | null; marks?: FullMark[] };
+const FULL_ROUND = 0;
+const isFull = (a: Attempt) => a.line === 'reading' && a.round === FULL_ROUND;
 
 // 交卷以后给页面的：半枚、升一档（放晋级动画）、没过
 type PageOutcome =
 	| { kind: 'half'; band: string }
 	| { kind: 'up'; from: string | null; to: string; p1: { day: string; score: number; total: number }; p2: { day: string; score: number; total: number } }
-	| { kind: 'fail'; band: string; wait: number; waitLabel: string; openDay: string; voided: boolean };
+	| { kind: 'fail'; band: string; wait: number; waitLabel: string; openDay: string; voided: boolean }
+	// 整套阅读卷：这套几分、段位（最近两套平均），每类题、每篇对了几道，先补哪两块，用了多久（秒）
+	| { kind: 'full'; set: string; score: number; total: number; band: number; label: string; rank: FullRank; kinds: FullKind[]; weak: FullKind[]; parts: { right: number; total: number }[]; usedSec: number; late: boolean };
 
 const pickOf = (n: number | undefined): LadderVocabAnswer => (n == null || n === -2 ? null : n === -1 ? 'unknown' : n);
 
@@ -135,6 +146,30 @@ export class LojoLadderService implements OnModuleInit {
 		return ladderPracticed(line, l, today, rows.map(r => ({ app: r.ref.split(':')[0], at: new Date(r.at).getTime() })));
 	}
 
+	/* ---------- 整套阅读卷 ---------- */
+
+	// 课程里阅读线的整套卷。有就是整套卷考法（阅读不再一档一档考 10 题）；没导入就照旧
+	private async fulls(): Promise<GateFull[]> {
+		const course = await this.lojoGateService.course(GATE_COURSE);
+		return (course?.fulls ?? []).filter(f => f.line === FULL_LINE);
+	}
+
+	// 这个人开考过的整套卷（考完的、没考完的都算：每套只考一次）
+	private async fullTaken(em: EntityManager, userId: string, state: LadderState): Promise<string[]> {
+		const rows = await em.find(MiLojoLadderAttempt, { where: { userId, line: 'reading', round: FULL_ROUND }, select: { band: true } });
+		return [...new Set([...rows.map(r => r.band), ...state.lines.reading.fulls.map(r => r.set)])];
+	}
+
+	private fullView(state: LadderState, fulls: GateFull[], next: GateFull | null) {
+		const records = state.lines.reading.fulls;
+		return {
+			rank: fullRank(records),
+			records: records.map(r => ({ set: r.set, day: r.day, score: r.score, total: r.total, band: r.band, label: fullBandLabel(r.band) })),
+			next: next ? { set: next.id, time: next.time, total: next.total, parts: next.parts.length } : null,
+			sets: fulls.length,
+		};
+	}
+
 	/* ---------- 给页面看的 ---------- */
 
 	public async show(userId: string) {
@@ -146,13 +181,21 @@ export class LojoLadderService implements OnModuleInit {
 		const course = await this.lojoGateService.course(GATE_COURSE);
 		const user = await this.usersRepository.findOneBy({ id: userId });
 		const open = await this.db.getRepository(MiLojoLadderAttempt).find({ where: { userId, status: 'open' }, order: { id: 'ASC' } });
+		const fulls = (course?.fulls ?? []).filter(f => f.line === FULL_LINE);
 		const lines = [];
 		for (const line of LADDER_LINES) {
 			const practiced = await this.practiced(userId, state, line, today);
 			const view = ladderLineView(state, line, today, practiced);
 			const target = state.lines[line].ver + 1;
+			const openId = open.find(a => a.line === line)?.id ?? null;
+			// 阅读有整套卷：能不能考看还有没有没考过的那一套
+			if (line === 'reading' && fulls.length > 0) {
+				const next = fullPick(fulls, await this.fullTaken(this.db.manager, userId, state));
+				lines.push({ ...view, ready: next != null || openId != null, open: openId, full: this.fullView(state, fulls, next) });
+				continue;
+			}
 			const ready = line === 'vocab' ? ladderVocabReady() : course != null && ladderSets(course, line, target).length > 0;
-			lines.push({ ...view, ready, open: open.find(a => a.line === line)?.id ?? null });
+			lines.push({ ...view, ready, open: openId, full: null });
 		}
 		return {
 			on: true as const,
@@ -174,6 +217,11 @@ export class LojoLadderService implements OnModuleInit {
 		await this.settle(userId, now);
 		const open = await this.db.getRepository(MiLojoLadderAttempt).findOneBy({ userId, line, status: 'open' });
 		if (open != null) return { resumed: true, attempt: await this.attemptOut(open), ladder: await this.show(userId) };
+
+		if (line === 'reading') {
+			const fulls = await this.fulls();
+			if (fulls.length > 0) return this.startFull(userId, fulls, now);
+		}
 
 		const before = await this.stateOf(userId);
 		const today = ladderToday(before, now);
@@ -226,15 +274,47 @@ export class LojoLadderService implements OnModuleInit {
 		return { resumed: false, attempt: await this.attemptOut(made.attempt, gatePaper), ladder: await this.show(userId) };
 	}
 
+	// 整套阅读卷开考：第一套没考过的，用掉今天 1 次考试机会。60 分钟从这一刻算
+	private async startFull(userId: string, fulls: GateFull[], now: Date) {
+		const made = await this.db.transaction(async em => {
+			const { state } = await this.lock(em, userId, now);
+			const other = await em.findOneBy(MiLojoLadderAttempt, { userId, line: 'reading', status: 'open' });
+			if (other != null) return { attempt: other, raced: true };
+			const day = ladderToday(state, now);
+			const next = fullPick(fulls, await this.fullTaken(em, userId, state));
+			const check = fullCanStart(state, day, next);
+			if (!check.ok || next == null) throw check.ok || check.why === 'none' ? new ApiError(lojoLadderErrors.notReady) : new ApiError(lojoLadderErrors.notNow, { why: check.why });
+			await this.put(em, userId, ladderSpend(state, 'reading', day, false), now);
+			const paper: FullPaper = { full: next.id, time: next.time };
+			const values = {
+				id: this.idService.gen(now.getTime()), userId, line: 'reading', band: next.id, round: FULL_ROUND, retry: false, day,
+				gateAttemptId: null, paper, progress: {}, status: 'open',
+				score: null, total: next.total, passed: null, startedAt: now, submittedAt: null, result: null,
+			};
+			await em.insert(MiLojoLadderAttempt, values as never);
+			return { attempt: await em.findOneByOrFail(MiLojoLadderAttempt, { id: values.id }), raced: false };
+		});
+		if (!made.raced) await this.lojoQuestService.countDay(userId, now).catch(err => this.logger.warn(`streak after full ${made.attempt.id}: ${String(err)}`));
+		return { resumed: made.raced, attempt: await this.attemptOut(made.attempt), ladder: await this.show(userId) };
+	}
+
 	private async attemptOut(a: Attempt, gatePaper: Awaited<ReturnType<LojoGateService['handLadder']>> | null = null) {
 		const progress = (a.progress ?? {}) as Progress;
 		const base = { attemptId: a.id, line: a.line as LadderLine, band: a.band, round: a.round, retry: a.retry, day: a.day, startedAt: a.startedAt.toISOString(), progress };
+		if (isFull(a)) {
+			const p = a.paper as FullPaper;
+			const full = (await this.fulls()).find(f => f.id === p.full);
+			// deadline 和 now 都按服务器的钟：页面用两者的差倒计时，手机时间不准也不影响
+			return { ...base, gate: null, vocab: null, full: full == null ? null : {
+				set: full.id, time: p.time, deadline: new Date(fullDeadline(a.startedAt, p.time)).toISOString(), now: new Date().toISOString(), paper: publicFull(full),
+			} };
+		}
 		if (a.line === 'vocab') {
 			const paper = a.paper as LadderVocabPaper | null;
-			return { ...base, gate: null, vocab: paper ? { items: publicLadderVocab(paper), need: LADDER_VOCAB_NEED, source: 'wordfreq' } : null };
+			return { ...base, gate: null, vocab: paper ? { items: publicLadderVocab(paper), need: LADDER_VOCAB_NEED, source: 'wordfreq' } : null, full: null };
 		}
 		const gate = gatePaper ?? (a.gateAttemptId ? await this.lojoGateService.paperAgain(a.userId, a.gateAttemptId) : null);
-		return { ...base, gate, vocab: null };
+		return { ...base, gate, vocab: null, full: null };
 	}
 
 	/* ---------- 做到一半 ---------- */
@@ -245,6 +325,8 @@ export class LojoLadderService implements OnModuleInit {
 		const a = await this.db.getRepository(MiLojoLadderAttempt).findOneBy({ id: attemptId, userId });
 		if (a == null) throw new ApiError(lojoLadderErrors.noSuchAttempt);
 		if (a.status !== 'open') return { saved: false };
+		// 整套卷过了 60 分钟（再宽 90 秒）：不再收
+		if (isFull(a) && !fullAccepts(Date.now(), a.startedAt, (a.paper as FullPaper).time)) return { saved: false };
 		const progress: Progress = { ...(a.progress as Progress) };
 		if (p.answers != null) progress.answers = p.answers;
 		if (p.picks != null) progress.picks = p.picks;
@@ -264,17 +346,55 @@ export class LojoLadderService implements OnModuleInit {
 		return { ...out, ladder: await this.show(userId) };
 	}
 
-	// 开考那天（北京时间零点前）没回来接着做：按已经答了的判
+	// 开考那天（北京时间零点前）没回来接着做：按已经答了的判。整套卷不看零点，看 60 分钟（再宽 90 秒）到了没有
 	private async settle(userId: string, now: Date): Promise<void> {
 		const state = await this.stateOf(userId);
 		const today = ladderToday(state, now);
 		const open = await this.db.getRepository(MiLojoLadderAttempt).find({ where: { userId, status: 'open' } });
-		for (const a of open.filter(x => x.day < today)) {
+		const due = (a: Attempt) => (isFull(a) ? !fullAccepts(now.getTime(), a.startedAt, (a.paper as FullPaper).time) : a.day < today);
+		for (const a of open.filter(due)) {
 			await this.finish(a, {}, now).catch(err => this.logger.warn(`settle ladder ${a.id}: ${String(err)}`));
 		}
 	}
 
+	// 整套阅读卷交卷：按官方换算表给分，记进阅读线，算段位。过了 60 分钟（再宽 90 秒）只按存下的答案判。不给答案
+	private async finishFull(a: Attempt, p: Progress, now: Date) {
+		const saved = (a.progress ?? {}) as Progress;
+		const fp = a.paper as FullPaper;
+		const full = (await this.fulls()).find(f => f.id === fp.full);
+		// 这套卷后来被导入拿掉了：没东西可判
+		if (full == null) throw new ApiError(lojoLadderErrors.noSuchAttempt);
+		const late = !fullAccepts(now.getTime(), a.startedAt, fp.time);
+		const answers = (late ? saved.answers : p.answers ?? saved.answers) ?? [];
+		const m = markFull(full, answers);
+		const deadline = fullDeadline(a.startedAt, fp.time);
+		const usedSec = Math.max(0, Math.round((Math.min(now.getTime(), deadline) - a.startedAt.getTime()) / 1000));
+
+		const stored = await this.db.transaction(async em => {
+			const { state } = await this.lock(em, a.userId, now);
+			const row = await em.findOneOrFail(MiLojoLadderAttempt, { where: { id: a.id }, lock: { mode: 'pessimistic_write' } });
+			if (row.status !== 'open') return row.result as StoredResult;
+			const band = fullBand(m.score);
+			state.lines.reading.fulls.push({ set: full.id, day: row.day, score: m.score, total: m.total, band, at: now.getTime() });
+			const rank = fullRank(state.lines.reading.fulls)!;
+			const result: StoredResult = {
+				outcome: { kind: 'full', set: full.id, score: m.score, total: m.total, band, label: fullBandLabel(band), rank, kinds: m.kinds, weak: fullWeak(m.kinds), parts: m.parts, usedSec, late },
+				score: m.score, total: m.total, passed: null, marks: m.marks,
+			};
+			await em.update(MiLojoLadderAttempt, { id: row.id }, {
+				status: 'done', score: m.score, passed: null, submittedAt: now, result: result as never, progress: { ...saved, answers } as never,
+			});
+			await this.put(em, a.userId, state, now);
+			return result;
+		});
+		return {
+			attemptId: a.id, line: a.line as LadderLine, band: a.band, round: a.round, retry: a.retry,
+			score: stored.score, total: stored.total, passed: stored.passed, outcome: stored.outcome, gate: null, vocab: null,
+		};
+	}
+
 	private async finish(a: Attempt, p: Progress, now: Date) {
+		if (isFull(a)) return this.finishFull(a, p, now);
 		const saved = (a.progress ?? {}) as Progress;
 		const answers = p.answers ?? saved.answers ?? [];
 		const picks = p.picks ?? saved.picks ?? [];

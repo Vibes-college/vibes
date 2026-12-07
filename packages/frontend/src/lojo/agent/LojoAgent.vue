@@ -121,9 +121,10 @@ const headUrl = computed(() => personaHeadUrl(myTutorSeed.value));
 const chatPath = computed(() => (vibiId.value ? `/chat/user/${vibiId.value}` : null));
 // 闯关页自己有学搭子的头像，两个同时在会像两个人（创始人 11-10）：不显示按钮，点闯关里的头像打开同一个面板。
 // The chat page with the AI tutor itself needs no second one either, nor does 「认识你的 Momo」 while it is open.
+// 成长（/grow，园铺满整个屏幕，12-06）也不显示：按钮会盖住园。
 const hiddenHere = computed(() => {
 	const path = mainRouter.currentRoute.value.path;
-	return path === '/quest' || cornerHeldBack.value > 0 || (chatPath.value != null && mainRouter.getCurrentFullPath().startsWith(chatPath.value));
+	return path === '/quest' || path === '/grow' || cornerHeldBack.value > 0 || (chatPath.value != null && mainRouter.getCurrentFullPath().startsWith(chatPath.value));
 });
 
 const dockEl = useTemplateRef('dockEl');

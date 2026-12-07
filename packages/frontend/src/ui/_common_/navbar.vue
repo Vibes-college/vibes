@@ -20,8 +20,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div :class="$style.middle">
 			<!-- 闯关顶替路线图（创始人 11-10）；/map 跳到 /quest，见 router.definition.ts。手机的 ☰ 菜单里不放这三行：底部标签栏已经有了（11-17） -->
-			<MkA v-if="!props.asDrawer" v-tooltip.noDelay.right="vt.nav.quest" :class="$style.item" :activeClass="$style.active" :aria-label="vt.nav.quest" to="/quest">
-				<i :class="$style.itemIcon" class="ti ti-flag-3 ti-fw"></i><span :class="$style.itemText">{{ vt.nav.quest }}</span>
+			<MkA v-if="!props.asDrawer" v-tooltip.noDelay.right="vt.nav.grow" :class="$style.item" :activeClass="$style.active" :aria-label="vt.nav.grow" to="/grow">
+				<i :class="[$style.itemIcon, $style.growIcon]" class="ti ti-seedling ti-fw"></i><span :class="$style.itemText">{{ vt.nav.grow }}</span>
 			</MkA>
 			<MkA v-if="!props.asDrawer" v-tooltip.noDelay.right="i18n.ts.timeline" :class="$style.item" :activeClass="$style.active" to="/" exact>
 				<i :class="$style.itemIcon" class="ti ti-home ti-fw" style="view-transition-name: navbar-homeIcon;"></i><span :class="$style.itemText">{{ i18n.ts.timeline }}</span>
@@ -890,5 +890,10 @@ function menuEdit() {
 	.subButtons {
 		left: var(--nav-icon-only-width);
 	}
+}
+
+// Vibes: 成长's seedling is drawn smaller than the other icons; scale it up to look the same size (layout unchanged)
+.growIcon {
+	transform: scale(1.35);
 }
 </style>

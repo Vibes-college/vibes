@@ -8,6 +8,8 @@ import { pickLang } from './lang.js';
 
 const zh = {
 	quest: '闯关',
+	// 园（新闯关）的入口，12-06 起替换「闯关」（创始人 12-06 定名：中文「成长」，英文 Grow）
+	grow: '成长',
 	guides: '攻略',
 	studio: '创作台',
 	openSource: '开源与致谢',
@@ -22,6 +24,7 @@ const zh = {
 
 const en: typeof zh = {
 	quest: 'Quests',
+	grow: 'Grow',
 	guides: 'Guides',
 	studio: 'Studio',
 	openSource: 'Open source & credits',

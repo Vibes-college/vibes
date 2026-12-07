@@ -31,8 +31,19 @@ window.VibesLadder = function (ctx) {
 	let items = [], camY = null, popL = null, flow = 0, SC = 1, lastSay = '';
 
 	const M = () => META[LK];
-	const V = () => SHOW?.lines?.find(l => l.line === LK) ?? null;
+	const V = () => { const v = SHOW?.lines?.find(l => l.line === LK) ?? null; return v?.full ? fullView(v) : v; };
 	const esc = ctx.esc;
+	/* 阅读改考整套卷（2026-11-27）：服务器给阅读线带 full（段位、考过的几套、下一套）。路照旧画，
+	   亮到哪一档按整套卷的段位算（最近两套平均）；「第 1 场、隔天换卷复核」那套说法在阅读线上不用。 */
+	function fullView(v) {
+		const f = v.full, rb = f.rank?.band ?? null;
+		let ver = -1;
+		v.bands.forEach((b, i) => { if (rb != null && parseFloat(b) <= rb) ver = i; });
+		const phase = ver >= v.bands.length - 1 ? 'all' : (f.next || v.open) ? 'k-now' : 'x-none';
+		return { ...v, ver, band: ver >= 0 ? v.bands[ver] : null, target: v.bands[ver + 1] ?? null, phase, half: null, fails: 0, wait: 0, waitLabel: '', retryOpen: false, retryUsed: false, ups: [] };
+	}
+	const fullRankText = (f, short) => (f.rank ? `${M().NAME} ${f.rank.label}${f.rank.provisional ? (short ? ' · 暂定' : '（暂定）') : ''}` : `${M().NAME}还没有段位`);
+	const fullSize = f => `${f.next.parts} 篇 ${f.next.total} 题`;
 	// 词汇线把「卷子」说成「一批词」
 	const W = h => LK !== 'vocab' ? h : h.replace(/隔天换卷再一场/g, '隔天换一批词再一场').replace(/ 词 (?=[一-鿿])/g, ' 词')
 		.replace(/一套(<b>)?没见过的卷子/g, '一批$1没见过的词').replace(/一套卷子/g, '一批词').replace(/一套卷/g, '一批词').replace(/换卷/g, '换词');
@@ -97,7 +108,13 @@ window.VibesLadder = function (ctx) {
 	const prac1 = () => (reading() ? '读完一篇' : '练完一组');
 
 	function headOf(v) {
-		const t = v.target, U = M().U, NAME = M().NAME;
+		const t = v.target, U = M().U, NAME = M().NAME, f = v.full;
+		if (f) {
+			const title = f.rank ? fullRankText(f, true) : `${NAME} · 整套卷`;
+			if (v.open) return { bg: C.coral, fg: '#fff', sfg: '#FFE3D9', title, sub: '有一套没交卷 · 计时一直在走' };
+			if (f.next) return { bg: C.coral, fg: '#fff', sfg: '#FFE3D9', title, sub: `${fullSize(f)} · ${f.next.time} 分钟 · 照真考的样子` };
+			return { bg: C.navy, fg: C.gold, sfg: '#C9D3F5', title, sub: `${f.sets} 套都考过了 · 新的一套在出卷` };
+		}
 		const coolSub = v.retryOpen ? `先${prac1()}（约 15 分钟）能再考 1 次` : v.retryUsed ? '今天的再考 1 次用过了 · 到日子再来' : '到日子再来 · 这几天可以去练习场多练练';
 		return {
 			'k-now': { bg: C.coral, fg: '#fff', sfg: '#FFE3D9', title: `晋级 ${t}${U} · 第 1 场`, sub: '今天考 · 隔天换卷再过一场，才升一档' },
@@ -138,14 +155,14 @@ window.VibesLadder = function (ctx) {
 				g += '</g>';
 				const lab = { pend: ['明天复核', C.ink], cool: [v.waitLabel, C.coral] }[s];
 				if (lab && lab[0]) g += pill(x, y + r + 17, lab[0], lab[1], '#fff', 10.5);
-				if (isT && it !== cur) {
+				if (isT && it !== cur && !v.full) {
 					const out = x < X0 ? -1 : 1;
 					const t2 = ({ k: { now: phase === 'k-retry' ? '再考 1 次' : '今天能考', cool: '差一点', done: v.half ? fmtScore(v.half) : '✓' }, f: { lock: '隔天 · 换卷', pend: '隔天 · 换卷', now: '今天 · 换卷' } }[it.role][s] || '');
 					g += T(x + out * (r + 10), y + 4, it.role === 'k' ? '第 1 场' : '第 2 场', { fs: 11, a: out < 0 ? 'end' : 'start', fill: s === 'lock' ? '#A39B8A' : C.navy })
 						+ T(x + out * (r + 10), y + 18, t2, { fs: 9.5, a: out < 0 ? 'end' : 'start', fill: C.muted, fw: 700 });
 				}
 				if (s === 'now') {
-					const txt = W(v.open ? '接着考 · 没考完的那一场' : it.role === 'f' ? '复核 · 换一套卷' : phase === 'k-retry' ? '再考 1 次 · 换卷' : m.bub);
+					const txt = W(v.full ? (v.open ? '接着考 · 没交卷的那一套' : `开考 · 整套 ${fullSize(v.full)}`) : v.open ? '接着考 · 没考完的那一场' : it.role === 'f' ? '复核 · 换一套卷' : phase === 'k-retry' ? '再考 1 次 · 换卷' : m.bub);
 					const w = Math.round(tw(txt, 12)) + 10, col = it.role === 'f' ? C.ink : C.coral;
 					const bx = x + (it.role === 'k' ? (x > X0 ? 14 : -14) : (x > X0 ? -10 : 10)), Lw = w / 2 - (bx - x) - 8, R = w / 2 + (bx - x) - 8;
 					over += `<g class="bob tap" data-act="exam"><path d="M${bx - w / 2} ${y - r - 50} h${w} a10 10 0 0 1 10 10 v14 a10 10 0 0 1 -10 10 h-${R} l-8 8 l-8 -8 h-${Lw} a10 10 0 0 1 -10 -10 v-14 a10 10 0 0 1 10 -10z" fill="#fff" stroke="${C.navy}" stroke-width="1.8" stroke-linejoin="round"/>` + T(bx, y - r - 28, txt, { fs: 12, fill: col }) + '</g>';
@@ -187,7 +204,7 @@ window.VibesLadder = function (ctx) {
 	}
 	function tabsHTML() {
 		return '<div class="lad-tabs">' + LINES.map(k => {
-			const lv = SHOW.lines.find(l => l.line === k), tag = lv?.open ? '接着考' : lv?.tag ?? '';
+			const lv = SHOW.lines.find(l => l.line === k), tag = lv?.open ? '接着考' : lv?.full ? (lv.full.next ? '今天' : '') : lv?.tag ?? '';
 			return `<button class="${k === LK ? 'on' : ''}" data-tab="${k}">${META[k].NAME}${tag ? `<i class="${tag === '复核' || tag === '✓' ? 'blue' : ''}">${esc(tag)}</i>` : ''}</button>`;
 		}).join('') + '<button class="off" data-tab="writing">写作</button><button class="off" data-tab="speaking">口语</button></div>';
 	}
@@ -216,7 +233,15 @@ window.VibesLadder = function (ctx) {
 		$('#boardBtn').style.display = 'none';
 		const sk = $('#ladSkip'); if (sk) sk.hidden = !SHOW?.skipDay;
 		if (!v) { setD('闯关', '', '…', 'lad-off'); go.disabled = true; $('#todayE').textContent = ''; return; }
-		const t = v.target, U = m.U, phase = ph(v);
+		const t = v.target, U = m.U, phase = ph(v), f = v.full;
+		if (f) {
+			$('#todayE').textContent = `${fullRankText(f, false)} · 今天还能考 ${left()} 次（各站合计）`;
+			if (v.open) setD(`${m.NAME} · 没交卷的那一套`, '接着做 · 不再用掉考试机会 · 计时一直在走', '接着考');
+			else if (f.next) setD(`${m.NAME} · 整套卷`, `${fullSize(f)} · ${f.next.time} 分钟 · 每套只考一次`, '开考');
+			else setD(`${m.NAME} · ${f.sets} 套都考过了`, '新的一套在出卷 · 先去练习场读读', '去练习场', 'lad-green');
+			if (!v.open && f.next && left() <= 0) { go.className = 'go lad-off'; go.textContent = '今天的考试机会用完了'; }
+			return;
+		}
 		$('#todayE').textContent = (v.band != null ? `${m.NAME}已验证${U ? '' : '到'} ${v.band}${U ? '词' : ''}` : `${m.NAME}还没有段位`) + ` · 今天还能考 ${left()} 次（各站合计）`;
 		if (v.open) setD(`${m.NAME} ${t}${U} · 没考完的那一场`, '接着上次没做完的那一场 · 不再用掉考试机会', '接着考');
 		else if (phase === 'all') setD(`${m.NAME} · 全部拿下`, `${v.bands[v.bands.length - 1]}${U} 已验证`, '看我的段位', 'lad-ink');
@@ -237,9 +262,18 @@ window.VibesLadder = function (ctx) {
 	function line() {
 		const v = V();
 		if (!v) return '';
-		const t = v.target, U = M().U, wl = v.waitLabel, phase = ph(v);
+		const t = v.target, U = M().U, wl = v.waitLabel, phase = ph(v), f = v.full;
 		let h;
-		if (v.open) h = '上次那一场还没交卷，<b>接着做</b>，不再用掉考试机会。';
+		if (f) {
+			if (v.open) h = '上次那一套还没交卷，<b>接着做</b>，不再用掉考试机会。计时一直在走。';
+			else if (!f.next) h = `${f.sets} 套整套卷都考过了。新的一套在出卷，先去练习场读读。`;
+			else if (left() <= 0) h = '今天 5 次考试机会用完了（所有站加起来算），<b>明天回满</b>。先去练习场练练吧。';
+			else if (!f.rank) h = `阅读现在考<b>整套卷</b>：${fullSize(f)}，${f.next.time} 分钟，照雅思真考的样子。考完按官方换算表给分。`;
+			else if (f.rank.provisional) h = `你现在是 <b>${fullRankText(f, false)}</b>。再考一套，取最近两套的平均，段位就定下来。`;
+			else h = `你现在是 <b>${fullRankText(f, false)}</b>。段位看最近两套的平均，每套卷子只考一次。`;
+			return h;
+		}
+		if (v.open) h ='上次那一场还没交卷，<b>接着做</b>，不再用掉考试机会。';
 		else if (phase === 'k-now') h = v.fails ? `${t}${U} 又开了。这次换一套<b>没见过的卷子</b>。` : hello(v);
 		else if (phase === 'k-retry') h = `${prac1()}了。今天还能再考 1 次，换一套<b>没见过的卷子</b>。`;
 		else if (phase === 'k-cool') {
@@ -257,7 +291,12 @@ window.VibesLadder = function (ctx) {
 	function go() {
 		const v = V();
 		if (!v) return;
-		const phase = ph(v);
+		const phase = ph(v), f = v.full;
+		if (f && !v.open) {
+			if (!f.next) { openPrac(); return; }
+			if (left() <= 0) { say('今天 5 次考试机会用完了（所有站加起来算），<b>明天回满</b>。先去练习场练练吧。'); ctx.play('warn', 0.6); return; }
+		}
+		if (f) { ctx.unlockAudio(); ctx.go('/quest/exam/' + LK); return; }
 		if (!v.open && phase === 'all') { openRank(); return; }
 		if (!v.open && (phase === 'k-cool' || phase === 'f-wait')) { openPrac(); return; }
 		if (!v.open && left() <= 0) { say('今天 5 次考试机会用完了（所有站加起来算），<b>明天回满</b>。先去练习场练练吧。'); ctx.play('warn', 0.6); return; }
@@ -351,21 +390,33 @@ window.VibesLadder = function (ctx) {
 		g += T(cx, 38, LK === 'vocab' ? '词汇量 · 我的段位' : `${m.NAME} · 我的段位`, { fs: 12, fill: C.muted, fw: 700 });
 		g += emblem(cur ?? LV[0], cx, cy, 1.3, cur != null ? 'on' : 'off');
 		const last = v.ups?.length ? v.ups[v.ups.length - 1] : null;
-		const dl = cur == null ? '还没有段位 · 两场都过才亮' : (LK === 'vocab' ? `大约 ${cur} 词以上 · ` : '') + (last ? `${mmdd(last.p2.day)} 隔天复核通过` : '已验证');
+		const fr = v.full?.rank ?? null;
+		const dl = v.full ? (fr ? (fr.provisional ? `${fr.label} · 暂定 · 再考 1 套就定下来` : `${fr.label} · 最近两套的平均`) : '还没有段位 · 考完一整套就有')
+			: cur == null ? '还没有段位 · 两场都过才亮' : (LK === 'vocab' ? `大约 ${cur} 词以上 · ` : '') + (last ? `${mmdd(last.p2.day)} 隔天复核通过` : '已验证');
 		g += stars(cx, cy + 84, cur != null ? 2 : 0, 16) + T(cx, cy + 102, dl, { fs: 10.5, fill: C.muted, fw: 700 });
 		const y0 = 280;
-		if (nxt) {
+		const slot = (x, w, kind, t1, t2) => {
+			if (kind === 'wait') return `<rect x="${x}" y="${y0 + 44}" width="${w}" height="56" rx="14" fill="#fff" stroke="#B9B1A1" stroke-width="1.6" stroke-dasharray="5 4"/>` + ico.cal(x + 22, y0 + 72, '#F1EBDF') + T(x + 40, y0 + 67, t1, { fs: 13, fill: '#8C8576', a: 'start', fw: 900 }) + T(x + 40, y0 + 85, t2, { fs: 10.5, fill: '#A39B8A', a: 'start', fw: 700 });
+			const sh = { go: [C.coralD, C.coral, '#fff', '#FFE3D9'], rev: ['#14256E', C.ink, '#fff', '#C9D3F5'], done: ['#D9CDB4', '#fff', C.navy, C.green], cool: ['#F2B6A2', 'url(#hc)', C.coralD, C.coralD] }[kind];
+			let s = `<rect x="${x}" y="${y0 + 48}" width="${w}" height="56" rx="14" fill="${sh[0]}"/><rect x="${x}" y="${y0 + 44}" width="${w}" height="56" rx="14" fill="${sh[1]}" stroke="${kind === 'cool' ? C.coral : C.navy}" stroke-width="1.6"/>`;
+			s += kind === 'go' ? ico.pencil(x + 22, y0 + 72) : kind === 'rev' ? ico.cal(x + 22, y0 + 72) : kind === 'cool' ? ico.glass(x + 22, y0 + 72) : `<circle cx="${x + 22}" cy="${y0 + 72}" r="12" fill="none" stroke="${C.coral}" stroke-width="2.2"/>` + ico.check(x + 22, y0 + 72);
+			return s + T(x + 40, y0 + 67, t1, { fs: 13, fill: sh[2], a: 'start', fw: 900 }) + T(x + 40, y0 + 85, t2, { fs: 10.5, fill: sh[3], a: 'start', fw: 800 });
+		};
+		if (v.full) {
+			// 整套卷：段位 = 最近两套的平均（往下取到半分），下面两格是最近考的两套
+			const rs = [...v.full.records].slice(-2), nx = v.full.next;
+			g += `<rect x="14" y="${y0}" width="362" height="118" rx="18" fill="${C.navy}" transform="translate(3 4)"/><rect x="14" y="${y0}" width="362" height="118" rx="18" fill="${C.paper}" stroke="${C.navy}" stroke-width="1.8"/>`;
+			g += emblem(cur ?? LV[0], 66, y0 + 58, 0.5, cur != null ? 'on' : 'off');
+			g += T(118, y0 + 30, '段位 = 最近两套的平均', { fs: 17, a: 'start', fw: 900, serif: true });
+			const rec = (x, w, r) => slot(x, w, 'done', `${r.label} 分`, `${mmdd(r.day)} · ${r.score}/${r.total}`);
+			g += rs.length === 0 ? slot(118, 122, nx ? 'go' : 'wait', '第 1 套', nx ? '今天 · 能考' : '在出卷') + slot(250, 114, 'wait', '第 2 套', '换一套卷')
+				: rs.length === 1 ? rec(118, 122, rs[0]) + slot(250, 114, nx ? 'go' : 'wait', '再考 1 套', nx ? '段位就定下来' : '在出卷')
+					: rec(118, 122, rs[0]) + rec(250, 114, rs[1]);
+		} else if (nxt) {
 			g += `<rect x="14" y="${y0}" width="362" height="118" rx="18" fill="${C.navy}" transform="translate(3 4)"/><rect x="14" y="${y0}" width="362" height="118" rx="18" fill="${C.paper}" stroke="${C.navy}" stroke-width="1.8"/>`;
 			const half = phase.startsWith('f');
 			g += half ? emblemHalf(nxt, 66, y0 + 58, 0.5) : emblem(nxt, 66, y0 + 58, 0.5, phase === 'k-cool' ? 'off' : 'on');
 			g += T(118, y0 + 30, `晋级 ${nxt}${U}`, { fs: 19, a: 'start', fw: 900, serif: true }) + T(LK === 'vocab' ? 236 : 212, y0 + 30, '两场都过，才升一档', { fs: 10.5, fill: C.muted, a: 'start', fw: 700 });
-			const slot = (x, w, kind, t1, t2) => {
-				if (kind === 'wait') return `<rect x="${x}" y="${y0 + 44}" width="${w}" height="56" rx="14" fill="#fff" stroke="#B9B1A1" stroke-width="1.6" stroke-dasharray="5 4"/>` + ico.cal(x + 22, y0 + 72, '#F1EBDF') + T(x + 40, y0 + 67, t1, { fs: 13, fill: '#8C8576', a: 'start', fw: 900 }) + T(x + 40, y0 + 85, t2, { fs: 10.5, fill: '#A39B8A', a: 'start', fw: 700 });
-				const sh = { go: [C.coralD, C.coral, '#fff', '#FFE3D9'], rev: ['#14256E', C.ink, '#fff', '#C9D3F5'], done: ['#D9CDB4', '#fff', C.navy, C.green], cool: ['#F2B6A2', 'url(#hc)', C.coralD, C.coralD] }[kind];
-				let s = `<rect x="${x}" y="${y0 + 48}" width="${w}" height="56" rx="14" fill="${sh[0]}"/><rect x="${x}" y="${y0 + 44}" width="${w}" height="56" rx="14" fill="${sh[1]}" stroke="${kind === 'cool' ? C.coral : C.navy}" stroke-width="1.6"/>`;
-				s += kind === 'go' ? ico.pencil(x + 22, y0 + 72) : kind === 'rev' ? ico.cal(x + 22, y0 + 72) : kind === 'cool' ? ico.glass(x + 22, y0 + 72) : `<circle cx="${x + 22}" cy="${y0 + 72}" r="12" fill="none" stroke="${C.coral}" stroke-width="2.2"/>` + ico.check(x + 22, y0 + 72);
-				return s + T(x + 40, y0 + 67, t1, { fs: 13, fill: sh[2], a: 'start', fw: 900 }) + T(x + 40, y0 + 85, t2, { fs: 10.5, fill: sh[3], a: 'start', fw: 800 });
-			};
 			const p1d = v.half ? `${mmdd(v.half.day)} · ${fmtScore(v.half)}` : '✓';
 			g += {
 				'k-now': slot(118, 122, 'go', '第 1 场', '今天 · 能考') + slot(250, 114, 'wait', '第 2 场', '隔天 · 换卷'),
@@ -383,11 +434,17 @@ window.VibesLadder = function (ctx) {
 			g += half ? emblemHalf(l, xs(i), ry, 0.32, true) : emblem(l, xs(i), ry, 0.32, i <= v.ver ? 'on' : 'off', true);
 			if (l === nxt) g += `<circle cx="${xs(i)}" cy="${ry}" r="20" fill="none" stroke="${C.coral}" stroke-width="2.6" stroke-dasharray="4 3"/>` + face(xs(i) - 13, ry - 60, 0.56);
 		});
-		g += T(cx, ry + 38, LK === 'vocab' ? `得 ${SHOW?.vocab?.need ?? 17} 分算过 · 卷子按词表自动抽，每次都不一样` : '10 题一组 · 对 8 题过 · 每次都换没见过的卷子', { fs: 10, fill: C.muted, fw: 700 });
+		g += T(cx, ry + 38, LK === 'vocab' ? `得 ${SHOW?.vocab?.need ?? 17} 分算过 · 卷子按词表自动抽，每次都不一样` : v.full ? '整套 3 篇 40 题 · 60 分钟 · 按官方换算表给分 · 每套只考一次' : '10 题一组 · 对 8 题过 · 每次都换没见过的卷子', { fs: 10, fill: C.muted, fw: 700 });
 		return `<svg width="390" height="540" viewBox="0 0 390 540">${g}</svg>`;
 	}
 	function histHTML(v) {
 		const m = M(), ups = [...(v.ups ?? [])].reverse();
+		if (v.full) {
+			// 整套卷：考过的每一套，新的在上面。徽章按路上那几档画（4.0 以下灰着，8.5、9.0 用 8.0 那枚）
+			const recs = [...v.full.records].reverse(), on = b => v.bands.filter(x => parseFloat(x) <= b).pop();
+			if (!recs.length) return '<div class="lad-hist"><h5>考过的整套卷</h5><div class="none">还没考过整套卷</div></div>';
+			return '<div class="lad-hist"><h5>考过的整套卷</h5>' + recs.map(r => `<div><svg width="26" height="26" viewBox="-13 -13 26 26">${emblem(on(r.band) ?? v.bands[0], 0, 0, 0.26, on(r.band) ? 'on' : 'off', true)}</svg><b>${m.NAME} ${esc(r.label)}</b><span>对 ${r.score}/${r.total} 题</span><em>${mmdd(r.day)}</em></div>`).join('') + '</div>';
+		}
 		if (!ups.length) return '<div class="lad-hist"><h5>升档记录</h5><div class="none">还没有升档记录</div></div>';
 		return '<div class="lad-hist"><h5>升档记录</h5>' + ups.map(u => `<div><svg width="26" height="26" viewBox="-13 -13 26 26">${emblem(u.band, 0, 0, 0.26, 'on', true)}</svg><b>${m.NAME} ${esc(u.band)}${m.U}</b><span>两场都过</span><em>${mmdd(u.p2.day)}</em></div>`).join('') + '</div>';
 	}

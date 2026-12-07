@@ -27,11 +27,12 @@ export const navbarItemDef = reactive<{
 		action?: (ev: PointerEvent) => void;
 	};
 }>({
-	// 线路图 page removed 2026-11-17: the key stays (saved menus may list it) and now opens 闯关.
+	// 线路图 page removed 2026-11-17: the key stays (saved menus may list it) and opened 闯关; from 2026-12-06 it opens
+	// 成长 (园, the new 闯关, which replaces the 闯关 entry for everyone).
 	lojo: {
-		title: vt.nav.quest,
-		icon: 'ti ti-flag-3',
-		to: '/quest',
+		title: vt.nav.grow,
+		icon: 'ti ti-seedling',
+		to: '/grow',
 	},
 	lojoGuides: {
 		title: vt.nav.guides,

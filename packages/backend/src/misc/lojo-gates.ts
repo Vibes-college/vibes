@@ -65,6 +65,9 @@ export type GateGroup = {
 	image: string | null; letters: string[]; options: string[]; items: GateItem[];
 	// missing on sets imported before reading: listening
 	skill?: GateSkill;
+	// 整套阅读卷：配对题印在卷上的例子（Paragraph A — vi），和这组题的题型名（不写就按题目要求认，lojo-ladder-full 的 fullKindOf）
+	example?: { q: string; answer: string } | null;
+	kind?: string | null;
 };
 export type GateScriptLine = { who: string | null; text: string | null; pause: number | null; answers: number[] };
 // A paragraph (text, with its letter and heading if it has them) or a figure (image) of a reading passage.
@@ -97,7 +100,12 @@ export type GateCourse = {
 	sets: GateSet[];
 	// missing on courses imported before placement tests existed
 	placements?: GatePlacement[];
+	// 整套阅读卷（2026-11-27 起；闯关「阅读」线考的就是它），之前导入的课程没有
+	fulls?: GateFull[];
 };
+// 一整套卷：3 篇文章，每篇带自己的题，题号整套连着排（1–40），整套限时 time 分钟。id 是套号（'R01'），最多 8 个字符。
+export type GateFullPart = { passage: GatePassage; groups: GateGroup[] };
+export type GateFull = { id: string; line: number; module: 'academic'; time: number; score: 'academic-reading'; total: number; parts: GateFullPart[] };
 
 export type GateReason = 'blank' | 'word-limit' | 'wrong';
 // translate: what is right, what to fix (any of it makes the answer wrong), and notes that don't
@@ -140,7 +148,7 @@ function publicExtras(item: GateItem, words: ReadonlyMap<number, string>): Publi
 }
 
 // words: the recording of each spell question's word by question number, made by LojoGateService before handing out.
-export function publicGroups(set: GateSet, imageUrl: (name: string) => string, words: ReadonlyMap<number, string> = new Map()) {
+export function publicGroups(set: Pick<GateSet, 'groups'>, imageUrl: (name: string) => string, words: ReadonlyMap<number, string> = new Map()) {
 	return set.groups.map(g => ({
 		type: g.type,
 		skill: g.skill ?? 'listening',
@@ -159,7 +167,7 @@ export function publicGroups(set: GateSet, imageUrl: (name: string) => string, w
 }
 
 // The passage without what would give answers away: which paragraph holds which answer.
-export function publicPassage(set: GateSet): GatePassage | null {
+export function publicPassage(set: Pick<GateSet, 'passage'>): GatePassage | null {
 	const p = set.passage;
 	return p ? { ...p, paragraphs: p.paragraphs.map(par => ({ ...par, answers: [] })) } : null;
 }
@@ -427,7 +435,7 @@ export function answersOf(set: GateSet, answers: { n: number; value: string }[])
 }
 
 // answers: question number → what the learner wrote or picked ('' or missing for a blank)
-export function markSet(set: GateSet, answers: Map<number, string>): { score: number; items: GateItemResult[] } {
+export function markSet(set: Pick<GateSet, 'groups'>, answers: Map<number, string>): { score: number; items: GateItemResult[] } {
 	const items: GateItemResult[] = [];
 	for (const group of set.groups) {
 		for (const item of group.items) {
@@ -695,7 +703,9 @@ function isGroup(v: unknown): v is GateGroup {
 	return isObj(v.instructions) && isStr(v.instructions.en) && isStr(v.instructions.zh)
 		&& (v.title === null || isStr(v.title)) && allOf(v.lines, isStr) && isLimit(v.limit) && (v.image === null || isStr(v.image))
 		&& allOf(v.letters, isStr) && allOf(v.options, isStr) && Array.isArray(v.items) && v.items.length > 0 && v.items.every(i => isItem(type, i))
-		&& (v.skill === undefined || (gateSkills as readonly unknown[]).includes(v.skill));
+		&& (v.skill === undefined || (gateSkills as readonly unknown[]).includes(v.skill))
+		&& (v.example === undefined || v.example === null || (isObj(v.example) && isStr(v.example.q) && isStr(v.example.answer)))
+		&& (v.kind === undefined || isNullStr(v.kind));
 }
 
 function isParagraph(v: unknown): v is GateParagraph {
@@ -729,6 +739,16 @@ function isPlacement(v: unknown): v is GatePlacement {
 	return isTable(place.high) && isTable(place.low) && isSet(stages.first) && isSet(stages.high) && isSet(stages.low);
 }
 
+function isFullPart(v: unknown): v is GateFullPart {
+	return isObj(v) && isPassage(v.passage) && allOf(v.groups, isGroup) && v.groups.length > 0;
+}
+
+function isFull(v: unknown): v is GateFull {
+	if (!(isObj(v) && isStr(v.id) && /^[\w-]{1,8}$/.test(v.id) && isNum(v.line) && v.module === 'academic' && v.score === 'academic-reading'
+		&& isNum(v.time) && v.time > 0 && isNum(v.total) && allOf(v.parts, isFullPart) && v.parts.length > 0)) return false;
+	return v.parts.flatMap(p => p.groups.flatMap(g => g.items.flatMap(i => i.n))).length === v.total;
+}
+
 // The import script has already checked the content; this only makes sure the shape can't break the server.
 export function isGateCourse(v: unknown): v is GateCourse {
 	return isObj(v) && isStr(v.id) && isStr(v.title)
@@ -736,7 +756,8 @@ export function isGateCourse(v: unknown): v is GateCourse {
 		&& Array.isArray(v.interchanges) && v.interchanges.every(p => allOf(p, isStr) && p.length === 2)
 		&& isObj(v.tags) && Object.values(v.tags).every(t => isObj(t) && isStr(t.en) && isStr(t.zh))
 		&& allOf(v.sets, isSet)
-		&& (v.placements === undefined || allOf(v.placements, isPlacement));
+		&& (v.placements === undefined || allOf(v.placements, isPlacement))
+		&& (v.fulls === undefined || allOf(v.fulls, isFull));
 }
 
 const papersOf = (course: GateCourse): GateSet[] => [...course.sets, ...(course.placements ?? []).flatMap(p => [p.stages.first, p.stages.high, p.stages.low])];
@@ -755,6 +776,9 @@ export function gateShapeProblems(v: unknown): string[] {
 			? g.items.filter(i => !isItem(g.type as GateType, i)).map(i => `${where(id, isObj(i) ? i.n : null, g.type)}的格式不对`)
 			: []));
 		out.push(...(bad.length > 0 ? bad : [`${id}：套题或题组的格式不对`]));
+	}
+	if (Array.isArray(v.fulls)) {
+		for (const full of v.fulls) if (!isFull(full)) out.push(`整套卷 ${isObj(full) && isStr(full.id) ? full.id : '?'}：格式不对（套号最多 8 个字符，3 篇文章和题目、限时、题数要对得上）`);
 	}
 	return out.length > 0 ? out : ['课程的格式不对（lines、interchanges、tags 或定级测试）'];
 }

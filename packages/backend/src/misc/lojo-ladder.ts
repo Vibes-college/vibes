@@ -16,6 +16,7 @@
 
 import { addDays, dayOf, daysBetween } from '@/misc/lojo-quest.js';
 import type { GateCourse, GateSet } from '@/misc/lojo-gates.js';
+import type { FullRecord } from '@/misc/lojo-ladder-full.js';
 
 export const LADDER_LINES = ['listening', 'reading', 'vocab'] as const;
 export type LadderLine = typeof LADDER_LINES[number];
@@ -74,6 +75,8 @@ export type LadderLineState = {
 	// 阅读：没过以后点「我读完了」的时间（分级阅读在站外，记不下是谁读完的，先靠自己点）
 	readAt: number | null;
 	ups: LadderUp[];
+	// 阅读整套卷（2026-11-27 起）：考过的每一套，段位按最近两套算（misc/lojo-ladder-full.ts）
+	fulls: FullRecord[];
 };
 export type LadderState = {
 	v: 1;
@@ -85,11 +88,17 @@ export type LadderState = {
 	offset: number;
 };
 
-const newLine = (): LadderLineState => ({ ver: -1, half: null, fails: 0, failDay: null, failAt: null, openDay: null, retryDay: null, readAt: null, ups: [] });
+const newLine = (): LadderLineState => ({ ver: -1, half: null, fails: 0, failDay: null, failAt: null, openDay: null, retryDay: null, readAt: null, ups: [], fulls: [] });
 
 export function ladderNew(): LadderState {
 	return { v: 1, lines: { listening: newLine(), reading: newLine(), vocab: newLine() }, examDay: null, exams: 0, offset: 0 };
 }
+
+const isFullRecord = (r: unknown): r is FullRecord => {
+	const x = r as Partial<FullRecord> | null;
+	return x != null && typeof x === 'object' && typeof x.set === 'string' && typeof x.day === 'string'
+		&& typeof x.score === 'number' && typeof x.total === 'number' && typeof x.band === 'number' && typeof x.at === 'number';
+};
 
 // 数据库里读出来的存档：缺的补上，坏的不要
 export function ladderOf(raw: unknown): LadderState {
@@ -98,7 +107,7 @@ export function ladderOf(raw: unknown): LadderState {
 	const r = raw as Partial<LadderState>;
 	for (const line of LADDER_LINES) {
 		const l = r.lines?.[line];
-		if (l != null && typeof l === 'object') s.lines[line] = { ...newLine(), ...l, ups: Array.isArray(l.ups) ? l.ups : [] };
+		if (l != null && typeof l === 'object') s.lines[line] = { ...newLine(), ...l, ups: Array.isArray(l.ups) ? l.ups : [], fulls: Array.isArray(l.fulls) ? l.fulls.filter(isFullRecord) : [] };
 	}
 	if (typeof r.examDay === 'string') s.examDay = r.examDay;
 	if (typeof r.exams === 'number') s.exams = r.exams;

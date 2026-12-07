@@ -17,10 +17,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</MkA>
 
-	<!-- 一行 5 格：菜单 · 首页 · 闯关 · 攻略 · 发帖。闯关放正中间，顶替路线图（创始人 11-10） -->
-	<MkA :class="$style.item" :activeClass="$style.active" class="_button" to="/quest" :aria-label="vt.nav.quest" :aria-current="routeName === 'lojo-quest' ? 'page' : undefined">
+	<!-- 一行 5 格：菜单 · 首页 · 成长 · 攻略 · 发帖。正中间原来是闯关（顶替路线图，创始人 11-10），12-06 换成成长（园，新闯关），图标小芽 -->
+	<MkA :class="$style.item" :activeClass="$style.active" class="_button" to="/grow" :aria-label="vt.nav.grow" :aria-current="routeName === 'lojo-grow' ? 'page' : undefined">
 		<div :class="$style.itemInner">
-			<i :class="$style.itemIcon" class="ti ti-flag-3"></i>
+			<i :class="[$style.itemIcon, $style.growIcon]" class="ti ti-seedling"></i>
 		</div>
 	</MkA>
 
@@ -145,6 +145,11 @@ watch(rootEl, () => {
 
 .itemIcon {
 	font-size: 15px;
+}
+
+// 小芽画得比旁边的「首页」「攻略」小一圈，放大到一样显眼；只放大样子，不占更多地方
+.growIcon {
+	transform: scale(1.35);
 }
 
 .itemIndicator {

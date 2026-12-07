@@ -7,6 +7,7 @@
 // 规矩全在服务器（packages/backend/src/misc/lojo-ladder.ts），这里只照着显示。
 import { itemKey } from './player.js';
 import type { GateAnswer, GateAnswers, GateAttempt, GateGroup, GateResult } from './player.js';
+import type { FullAttempt, FullOutcome, FullView } from './full.js';
 import { learnLang } from '@/lojo/learn-lang.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
@@ -20,6 +21,8 @@ export type LadderLineView = {
 	target: string | null;
 	ready: boolean;
 	open: string | null;
+	// 阅读有整套卷时（2026-11-27）：段位、考过的几套、下一套
+	full?: FullView | null;
 };
 
 export type LadderShow =
@@ -36,6 +39,8 @@ export type LadderAttempt = {
 	startedAt: string;
 	progress: { answers?: GateAnswer[]; picks?: number[]; pos?: number };
 	gate: GateAttempt | null;
+	// 整套卷（阅读，2026-11-27）：卷子和服务器的钟；这时 gate 是 null
+	full?: FullAttempt | null;
 };
 
 export type LadderRound = { day: string; score: number; total: number };
@@ -43,7 +48,8 @@ export type LadderRound = { day: string; score: number; total: number };
 export type LadderOutcome =
 	| { kind: 'half'; band: string }
 	| { kind: 'up'; from: string | null; to: string; p1: LadderRound; p2: LadderRound }
-	| { kind: 'fail'; band: string; wait: number; waitLabel: string; openDay: string; voided: boolean };
+	| { kind: 'fail'; band: string; wait: number; waitLabel: string; openDay: string; voided: boolean }
+	| FullOutcome;
 
 export type LadderSubmitted = {
 	attemptId: string;
@@ -53,7 +59,8 @@ export type LadderSubmitted = {
 	retry: boolean;
 	score: number;
 	total: number;
-	passed: boolean;
+	// 整套卷没有过不过，只有分数和段位
+	passed: boolean | null;
 	outcome: LadderOutcome;
 	gate: GateResult | null;
 };

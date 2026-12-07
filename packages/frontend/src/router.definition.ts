@@ -59,6 +59,13 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/lojo/ladder-exam.vue')),
 	loginRequired: true,
 }, {
+	// 成长 (园, the new 闯关, 2026-12-06): the static app /apps/yuan/ filling the whole screen, the entry in the bottom bar
+	// and the sidebar. /quest below stays for the old 闯关 links (gates, 练习地图, 阅读整套卷).
+	name: 'lojo-grow',
+	path: '/grow',
+	component: page(() => import('@/pages/lojo/grow.vue')),
+	loginRequired: true,
+}, {
 	// 闯关: the road (闯关新样子, 2026-11-21) or, with ?map=practice (练习地图 in 小程序), the old chapter map with no hearts.
 	// ?book=<slug> opens a book, ?level=<id> a level (both on the practice map).
 	name: 'lojo-quest',

@@ -17,6 +17,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton rounded @click="toRoad"><i class="ti ti-route"></i> {{ ladderLabels.back }}</MkButton>
 		</div>
 
+		<!-- 阅读整套卷（2026-11-27）：开考前、考场、结果都在 ladder-full.vue 里 -->
+		<XFull v-else-if="phase === 'full' && view" ref="fullEl" :view="view" :exams="exams" @legacy="useOld" @handed="onHanded"/>
+
 		<!-- 开考前 -->
 		<section v-else-if="(phase === 'intro' || phase === 'starting') && view" :class="$style.intro">
 			<p :class="$style.eyebrow"><i :class="pageIcon" aria-hidden="true"></i> {{ ladderLabels.eyebrow(lineName, view.target ?? '') }}</p>
@@ -99,9 +102,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, onDeactivated, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import XAudio from './gate.audio.vue';
 import XGroup from './gate.group.vue';
+import XFull from './ladder-full.vue';
 import XPassage from './gate.passage.vue';
 import XTimer from './gate.timer.vue';
 import { getScrollPosition, scrollInContainer } from '@@/js/scroll.js';
@@ -111,7 +115,7 @@ import { gateLabels } from '@/lojo/gates/labels.js';
 import { answersPayload, blankCount, DEFAULT_PASS, DEFAULT_TOTAL, secondsLeft, unansweredCount } from '@/lojo/gates/player.js';
 import type { GateAnswers, GateAttempt } from '@/lojo/gates/player.js';
 import { answersFromPayload, LADDER_DONE_KEY, ladderLabels, ladderSave, ladderShow, ladderStart, ladderSubmit, readingDeadline } from '@/lojo/gates/ladder.js';
-import type { LadderAttempt, LadderLineView } from '@/lojo/gates/ladder.js';
+import type { LadderAttempt, LadderLineView, LadderSubmitted } from '@/lojo/gates/ladder.js';
 import { useRecording } from '@/lojo/gates/recording.js';
 import { stopWordAudio } from '@/lojo/gates/word-audio.js';
 import * as os from '@/os.js';
@@ -120,10 +124,11 @@ import { useRouter } from '@/router.js';
 
 const props = defineProps<{ line: string }>();
 
-type Phase = 'loading' | 'missing' | 'intro' | 'starting' | 'test' | 'submitting';
+type Phase = 'loading' | 'missing' | 'intro' | 'starting' | 'test' | 'submitting' | 'full';
 
 const router = useRouter();
 const bodyEl = useTemplateRef('bodyEl');
+const fullEl = useTemplateRef('fullEl');
 const phase = ref<Phase>('loading');
 const problem = ref('');
 const view = shallowRef<LadderLineView | null>(null);
@@ -226,7 +231,26 @@ function onHide() {
 
 /* ---------- 开考、接着考 ---------- */
 
+// 整套卷那边拿回来的是老的一档一档的卷子（整套卷导入前开考、还没交）：照老考法接着做
+let forceOld = false;
+
+function useOld() {
+	forceOld = true;
+	phase.value = 'intro';
+}
+
+// 整套卷交上了、服务器却按老考法判的：照老考法回闯关页放结果
+function onHanded(marked: LadderSubmitted) {
+	rememberDone(marked);
+	handedIn = true;
+	toRoad();
+}
+
+// 交过卷了（这一页留在网站的页面缓存里，回来时要重新问服务器）
+let handedIn = false;
+
 async function load() {
+	handedIn = false;
 	phase.value = 'loading';
 	attempt.value = null;
 	startError.value = null;
@@ -249,6 +273,11 @@ async function load() {
 		if (v == null) {
 			problem.value = ladderLabels.notNow;
 			phase.value = 'missing';
+			return;
+		}
+		// 阅读有整套卷：整套卷自己管开考前、考场和结果
+		if (props.line === 'reading' && v.full != null && !forceOld) {
+			phase.value = 'full';
 			return;
 		}
 		if (v.open == null) {
@@ -348,12 +377,8 @@ async function handIn(how: 'submit' | 'quit' | 'timeUp') {
 		stopWordAudio();
 		stopClock();
 		if (how === 'timeUp') os.toast(gateLabels.timeUp);
-		try {
-			window.sessionStorage.setItem(LADDER_DONE_KEY, JSON.stringify({
-				line: marked.line, band: marked.band, round: marked.round, retry: marked.retry,
-				score: marked.score, total: marked.total, need: marked.gate?.pass ?? 8, passed: marked.passed, outcome: marked.outcome, at: Date.now(),
-			}));
-		} catch { /* 存不了就只回闯关页 */ }
+		rememberDone(marked);
+		handedIn = true;
 		toRoad();
 	} catch (err) {
 		// 答案还在页面上；再交一次是安全的（服务器给第一次判的那一份）
@@ -361,6 +386,16 @@ async function handIn(how: 'submit' | 'quit' | 'timeUp') {
 		phase.value = 'test';
 		if (p.audio != null) watchPosition();
 	}
+}
+
+// 交完卷回闯关页：闯关页读这一条放结果
+function rememberDone(marked: LadderSubmitted) {
+	try {
+		window.sessionStorage.setItem(LADDER_DONE_KEY, JSON.stringify({
+			line: marked.line, band: marked.band, round: marked.round, retry: marked.retry,
+			score: marked.score, total: marked.total, need: marked.gate?.pass ?? 8, passed: marked.passed, outcome: marked.outcome, at: Date.now(),
+		}));
+	} catch { /* 存不了就只回闯关页 */ }
 }
 
 watch(readView, (next, previous) => {
@@ -371,10 +406,26 @@ watch(readView, (next, previous) => {
 
 watch(() => props.line, () => {
 	recording.stop();
+	forceOld = false;
 	void load();
 }, { immediate: true });
 
 window.document.addEventListener('visibilitychange', onHide);
+
+// 这一页留在网站的页面缓存里：回来时没在考（还没开考、交过卷、看完整套卷的结果），重新问一次服务器，
+// 不停在上次的样子上；考到一半回来就接着考。第一次打开时 onActivated 也会来一次，那次 watch 已经问过了。
+let firstShow = true;
+onActivated(() => {
+	if (firstShow) {
+		firstShow = false;
+		return;
+	}
+	const p = phase.value;
+	const idle = p === 'missing' || p === 'intro'
+		|| (p === 'full' && !(fullEl.value?.inExam() ?? false))
+		|| (p === 'submitting' && handedIn);
+	if (idle) void load();
+});
 
 // 离开这一页：先存一下，录音停在这里；回来点「继续播放」从同一个地方接着放。阅读的时间照样走。
 onDeactivated(() => {
