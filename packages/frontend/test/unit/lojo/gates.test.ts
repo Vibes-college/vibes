@@ -20,6 +20,7 @@ import {
 	questionRefs,
 	readingTimeLeft,
 	forLine,
+	gateRules,
 	recommendCards,
 	secondsLeft,
 	weakBySkill,
@@ -158,5 +159,39 @@ describe('Vibes gate player', () => {
 		expect(placementLine('placement-1')).toBe(1);
 		expect(placementLine('1.1')).toBeNull();
 		expect(placementLine('placement-')).toBeNull();
+	});
+});
+
+// 12-07: reading 5.5 has 8-minute and 15-minute sets; the start page said 8 even when 成长 sent the learner to a 15-minute one.
+describe('the rules on a station\'s start page', () => {
+	const papers = [{ set: 'D', total: 10, pass: 8, time: 8 }, { set: 'G', total: 10, pass: 8, time: 15 }];
+	const here = { total: 10, pass: 8, time: 8, papers };
+
+	test('opened for one set (from 成长 or a quest sprint): that set\'s own minutes', () => {
+		expect(gateRules(here, ['G'])).toEqual({ total: 10, pass: 8, time: 15, timeMax: 15 });
+		expect(gateRules(here, ['D'])).toEqual({ total: 10, pass: 8, time: 8, timeMax: 8 });
+	});
+
+	test('opened from the map, sets of different lengths: from the shortest to the longest', () => {
+		expect(gateRules(here, [])).toEqual({ total: 10, pass: 8, time: 8, timeMax: 15 });
+		expect(gateRules(here, ['D', 'G'])).toEqual({ total: 10, pass: 8, time: 8, timeMax: 15 });
+		// a set the station doesn't have says nothing: the whole station
+		expect(gateRules(here, ['Z'])).toEqual({ total: 10, pass: 8, time: 8, timeMax: 15 });
+	});
+
+	test('sets that agree, listening, and a server that doesn\'t list sets: one number, as before', () => {
+		const same = [{ set: 'A', total: 10, pass: 8, time: 15 }, { set: 'B', total: 10, pass: 8, time: 15 }];
+		expect(gateRules({ total: 10, pass: 8, time: 15, papers: same }, [])).toEqual({ total: 10, pass: 8, time: 15, timeMax: 15 });
+		expect(gateRules({ total: 6, pass: 4, time: null, papers: [{ set: 'A', total: 6, pass: 4, time: null }] }, ['A'])).toEqual({ total: 6, pass: 4, time: null, timeMax: null });
+		expect(gateRules({ total: 10, pass: 8, time: 8 }, ['G'])).toEqual({ total: 10, pass: 8, time: 8, timeMax: 8 });
+		expect(gateRules({ total: null, pass: 8, time: 8 }, [])).toBeNull();
+		expect(gateRules(undefined, [])).toBeNull();
+	});
+
+	test('the listening side of an interchange stays a listening paper, even with sets that also have a reading part', () => {
+		// 1.4: A is listening only, D is listening then 8 minutes of reading; the station's first set says no clock
+		const listening = { total: 10, pass: 8, time: null, papers: [{ set: 'A', total: 10, pass: 8, time: null }, { set: 'D', total: 10, pass: 8, time: 8 }] };
+		expect(gateRules(listening, [])).toEqual({ total: 10, pass: 8, time: null, timeMax: null });
+		expect(gateRules(listening, ['D'])).toEqual({ total: 10, pass: 8, time: null, timeMax: null });
 	});
 });

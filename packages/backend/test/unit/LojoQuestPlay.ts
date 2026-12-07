@@ -17,7 +17,8 @@ import { clearQuestContent, questContentProblems, setQuestContent } from '@/misc
 import { oldChapterOpen } from '@/misc/lojo-quest-route.js';
 import { MAX_HEARTS } from '@/misc/lojo-quest.js';
 import { LojoQuestService } from '@/core/LojoQuestService.js';
-import type { MiLojoQuest, MiLojoQuestPlacement } from '@/models/LojoQuest.js';
+import type { MiLojoQuest, MiLojoQuestAnswer, MiLojoQuestAttempt, MiLojoQuestPlacement } from '@/models/LojoQuest.js';
+import { growPassed } from '@/misc/lojo-garden.js';
 import type { QuestChapter, QuestNode, QuestNodeKind, QuestQuestion, QuestRules, QuestTimed } from '@/misc/lojo-quest-types.js';
 
 /* ---------- 假数据（示例） ---------- */
@@ -576,5 +577,82 @@ describe.skipIf(!hasLayout)('闯关真题目：原地图三章 v2', () => {
 	test('bug B：排好后只有 词1 是练手关', () => {
 		const practice = slotLevels().filter(n => n.practice || n.heartCost === 0).map(n => n.id);
 		expect(practice).toEqual(['1-1']);
+	});
+});
+
+/* ---------- 5. 同一格再过一次：旧地图也记下这次过关的时间（2026-12-07，园第 9、11、12 周） ---------- */
+
+// 园里同一关挂两周的块（R2-3 第 9 周、L5-1 第 11 周、R4-2 第 12 周），第二次要「在第一次勾上以后再过」。社区回给园的时间是
+// max(passedAt, lastPassAt)；旧地图（练习地图现在用的）第二次过关只改 lastAt、不写 lastPassAt，园就永远等不到第二次（质量把关 12-07）。
+// 这里不连数据库：em 给 null（finish 里写日志那步自己跳过），直接走 LojoQuestService 收卷那一步。
+type Finisher = Inside & {
+	finish(em: null, row: Row, at: MiLojoQuestAttempt, node: QuestNode, passed: boolean, now: Date, outOfHearts: boolean): Promise<unknown>;
+};
+describe('旧地图同一格再过一次（园要「再过一次」的块）', () => {
+	const chapters = fourChapters();
+	beforeAll(() => setQuestContent(1, '示例', chapters));
+	afterAll(() => clearQuestContent());
+	const s = () => service(LAN_URL) as Finisher;
+	const lvl = chapters[1].nodes.find(n => n.id === '2-2')!;
+	const T1 = new Date('2026-11-20T10:00:00Z');
+	const T2 = new Date('2026-12-20T10:00:00Z');
+	const T3 = new Date('2026-12-21T10:00:00Z');
+	const T4 = new Date('2026-12-22T10:00:00Z');
+	const play = async (svc: Finisher, row: Row, mode: string, passed: boolean, now: Date) => {
+		const answers: MiLojoQuestAnswer[] = [1, 2, 3, 4, 5].map(i => ({ qid: `2-2-q${i}`, given: 'x', correct: passed || i > 3, cause: null }));
+		const at = { id: `a-${now.getTime()}`, userId: 'u', levelId: '2-2', questionIds: answers.map(a => a.qid), answers, mode, status: passed ? 'passed' : 'failed', createdAt: now, endedAt: now, askedTutor: false } as unknown as MiLojoQuestAttempt;
+		await svc.finish(null, row, at, lvl, passed, now, false);
+		return row.levels['2-2'];
+	};
+	const garden = (row: Row) => growPassed({ sets: [], fulls: [], cells: ['2-2'] }, { sets: [], fulls: [], levels: row.levels }).cells;
+
+	test('第一次过：passedAt 和 lastPassAt 都是这次', async () => {
+		const svc = s();
+		const row = { ...svc.newRow('u', T1), levels: {} };
+		const l = await play(svc, row, 'level', true, T1);
+		expect(l.passedAt).toBe(T1.toISOString());
+		expect(l.lastPassAt).toBe(T1.toISOString());
+	});
+
+	test('隔了一个月再过一次：passedAt 还是第一次，lastPassAt 换成这次；园拿到的时间是第二次', async () => {
+		const svc = s();
+		const row = { ...svc.newRow('u', T1), levels: {} };
+		await play(svc, row, 'level', true, T1);
+		const l = await play(svc, row, 'level', true, T2);
+		expect(l.passedAt).toBe(T1.toISOString());
+		expect(l.lastPassAt).toBe(T2.toISOString());
+		expect(garden(row)).toEqual([{ id: '2-2', at: T2.toISOString() }]);
+	});
+
+	test('再做一次没过：lastPassAt 不动，园拿到的还是上次过的时间', async () => {
+		const svc = s();
+		const row = { ...svc.newRow('u', T1), levels: {} };
+		await play(svc, row, 'level', true, T1);
+		await play(svc, row, 'level', true, T2);
+		const l = await play(svc, row, 'level', false, T3);
+		expect(l.lastAt).toBe(T3.toISOString());
+		expect(l.lastPassAt).toBe(T2.toISOString());
+		expect(garden(row)).toEqual([{ id: '2-2', at: T2.toISOString() }]);
+	});
+
+	test('回测（暗了的格子重新点亮）过了也算再过一次；回测没过不动', async () => {
+		const svc = s();
+		const row = { ...svc.newRow('u', T1), levels: {} };
+		await play(svc, row, 'level', true, T1);
+		let l = await play(svc, row, 'retest', true, T2);
+		expect(l.passedAt).toBe(T1.toISOString());
+		expect(l.lastPassAt).toBe(T2.toISOString());
+		l = await play(svc, row, 'retest', false, T4);
+		expect(l.lastPassAt).toBe(T2.toISOString());
+	});
+
+	test('定级考点亮的格子不算过：没有 lastPassAt，园拿不到；真做过一次才有', async () => {
+		const svc = s();
+		const row = { ...svc.newRow('u', T1), levels: { '2-2': { passedAt: T1.toISOString(), placed: true, stars: 1 } } };
+		expect(garden(row)).toEqual([]);
+		const l = await play(svc, row, 'level', true, T2);
+		expect(l.placed).toBeUndefined();
+		expect(l.lastPassAt).toBe(T2.toISOString());
+		expect(garden(row)).toEqual([{ id: '2-2', at: T2.toISOString() }]);
 	});
 });

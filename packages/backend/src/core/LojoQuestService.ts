@@ -739,7 +739,7 @@ export class LojoQuestService implements OnModuleInit, OnApplicationShutdown {
 			}), false, now);
 		} else if (retest) {
 			// a passed retest relights the level and adds a star; a failed one changes nothing
-			level = passed ? { ...prev, lastAt: now.toISOString(), stars: starsAfter(prev.stars ?? 1, { retest: true, perfect }) } : prev;
+			level = passed ? { ...prev, lastAt: now.toISOString(), lastPassAt: now.toISOString(), stars: starsAfter(prev.stars ?? 1, { retest: true, perfect }) } : prev;
 		} else {
 			level = {
 				...prev,
@@ -750,6 +750,8 @@ export class LojoQuestService implements OnModuleInit, OnApplicationShutdown {
 				lastCause: passed ? undefined : main ?? undefined,
 				prevCause: passed ? undefined : prev.lastCause,
 				stars: passed ? starsAfter(prev.placed ? 0 : prev.stars ?? 0, { retest: false, perfect }) : prev.stars ?? 0,
+				// 园要「同一关再过一次」的块看这次过关的时间（lojo-garden.ts，2026-12-07），旧地图也要记
+				...(passed ? { lastPassAt: now.toISOString() } : {}),
 				...(firstPass ? { passedAt: now.toISOString(), placed: undefined } : {}),
 			};
 		}

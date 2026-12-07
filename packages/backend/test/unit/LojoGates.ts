@@ -136,6 +136,20 @@ describe('Vibes route map gates', () => {
 		expect(gateProgress({ ...course, sets: [...course.sets, reading()] }, []).stations.find(s => s.id === '2.1')?.time).toBe(10);
 	});
 
+	// 12-07: reading 5.5 (2.4) has 8-minute sets shared with listening and 15-minute reading-only ones; the start page said
+	// the first set's 8 minutes even when 成长 sent the learner to a 15-minute one. Each set's own numbers go with the station.
+	test('a station lists each set it can hand out with its own minutes, questions and pass mark', () => {
+		const short: GateSet = { ...reading(), id: '1.4-D', station: '1.4', set: 'D', lines: [1, 2], time: 8, total: 10, pass: 8 };
+		const long: GateSet = { ...reading(), id: '1.4-G', station: '1.4', set: 'G', lines: [2], time: 15, total: 10, pass: 8 };
+		const open = { ...course, lines: course.lines.map(l => ({ ...l, live: true })), sets: [...course.sets, short, long] };
+		const p = gateProgress(open, []);
+		expect(p.stations.find(s => s.id === '2.4')?.papers).toEqual([{ set: 'D', total: 10, pass: 8, time: 8 }, { set: 'G', total: 10, pass: 8, time: 15 }]);
+		// the listening side only has what counts for listening; a set from before reading has no minutes
+		expect(p.stations.find(s => s.id === '1.4')?.papers).toEqual([{ set: 'A', total: 6, pass: 4, time: null }, { set: 'D', total: 10, pass: 8, time: 8 }]);
+		// a line that isn't open hands nothing out
+		expect(gateProgress({ ...course, sets: [...course.sets, short, long] }, []).stations.find(s => s.id === '2.4')?.papers).toEqual([]);
+	});
+
 	test('a new learner can take the first gate; the rest wait, and lines without sets are coming soon', () => {
 		const p = gateProgress(course, []);
 		expect(['1.1', '1.2', '1.3', '1.4', '1.5'].map(id => stateOf(p, id))).toEqual(['open', 'locked', 'locked', 'locked', 'soon']);

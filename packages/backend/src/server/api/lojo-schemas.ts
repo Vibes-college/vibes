@@ -309,6 +309,18 @@ export const lojoGateProgressSchema = {
 					total: { type: 'integer', ...nul },
 					pass: { type: 'integer', ...nul },
 					time: { type: 'number', ...nul },
+					papers: {
+						type: 'array', ...req,
+						items: {
+							type: 'object', ...req,
+							properties: {
+								set: { type: 'string', ...req },
+								total: { type: 'integer', ...req },
+								pass: { type: 'integer', ...req },
+								time: { type: 'number', ...nul },
+							},
+						},
+					},
 					failStreak: { type: 'integer', ...req },
 					passedAt: { type: 'string', ...nul, format: 'date-time' },
 					via: { type: 'string', ...nul, enum: ['gate', 'higher', 'placement'] },

@@ -32307,6 +32307,12 @@ export interface operations {
                             total: number | null;
                             pass: number | null;
                             time: number | null;
+                            papers: {
+                                set: string;
+                                total: number;
+                                pass: number;
+                                time: number | null;
+                            }[];
                             failStreak: number;
                             /** Format: date-time */
                             passedAt: string | null;

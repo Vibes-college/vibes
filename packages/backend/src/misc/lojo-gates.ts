@@ -492,6 +492,8 @@ export type GateStationProgress = {
 	sets: number; attempts: number; best: number | null; total: number | null; pass: number | null;
 	// reading: minutes for the reading questions
 	time: number | null;
+	// each set this station can hand out, with its own numbers: a page opened for one set says that set's minutes (12-07)
+	papers: { set: string; total: number; pass: number; time: number | null }[];
 	failStreak: number; passedAt: Date | null; via: 'gate' | 'higher' | 'placement' | null;
 };
 
@@ -554,7 +556,9 @@ export function gateProgress(course: GateCourse, attempts: GateAttemptFact[]) {
 			const sets = setsFor(course, id);
 			return {
 				id, line: line.n, gate, sets: line.live ? sets.length : 0, attempts: here.length,
-				best: best?.score ?? null, total: best?.total ?? sets[0]?.total ?? null, pass: sets[0]?.pass ?? null, time: sets[0]?.time ?? null, failStreak,
+				best: best?.score ?? null, total: best?.total ?? sets[0]?.total ?? null, pass: sets[0]?.pass ?? null, time: sets[0]?.time ?? null,
+				papers: line.live ? sets.map(s => ({ set: s.set, total: s.total, pass: s.pass, time: s.time ?? null })) : [],
+				failStreak,
 				passedAt: passes[0]?.submittedAt ?? null,
 			};
 		});

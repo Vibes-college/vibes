@@ -24,6 +24,10 @@
 
 每一处改动见提交历史。和 Misskey 2026.10.0 原版的全部差别：[对比](https://github.com/Vibes-college/vibes/compare/misskey-2026.10.0...main)。
 
+**2026-12-07 上午的同步**（正式站 12-07 09:15 PT 这一版）：
+- 练习地图上同一格再过一次，也记下这次过关的时间（`lastPassAt`）。以前只记第一次，园里要「第二次再过一次」的块就勾不上。代码在 `packages/backend/src/core/LojoQuestService.ts`，测试在 `packages/backend/test/unit/LojoQuestPlay.ts`。
+- 闯关开始页的「限时」看这一套自己的时间：一站里有几套时间不一样的卷（比如 8 分钟和 15 分钟），从园里点进某一套就写那一套的时间；从地图进来写「限时 8 到 15 分钟，看抽到哪一套」；听力站照旧不写限时。后端给每站多回一个 `papers`（每套的分钟数），代码在 `packages/backend/src/misc/lojo-gates.ts`、`packages/frontend/src/lojo/gates/player.ts`、`packages/frontend/src/pages/lojo/gate.vue`，文字在 `packages/frontend/src/lojo/gates/labels.ts`，测试在 `packages/backend/test/unit/LojoGates.ts`、`packages/frontend/test/unit/lojo/gates.test.ts`。
+
 **2026-12-07 早上的同步**（正式站 12-07 07:32 PT 这一版）：
 - 园里点 ✓ 先查过没过：在社区做完一关回到园里不会自动勾上，学员自己点 ✓，园去问社区「这个人过没过这一关」。新接口 `lojo/grow/passed` 只回答问到的那几样（套题有没有过、整套卷最好成绩、练习地图上的格子什么时候过的），不回别的。代码在 `packages/backend/src/misc/lojo-garden.ts` 和 `packages/backend/src/server/api/endpoints/lojo/grow/passed.ts`，测试在 `packages/backend/test/unit/LojoGarden.ts`。
 - 从园里进的关（链接带 `?from=grow`），交卷后的按钮是「回成长」，点了回 `/grow`；平常进来照旧「回闯关」。代码在 `packages/frontend/src/pages/lojo/gate.vue`、`gate.result.vue`，按钮文字在 `packages/frontend/src/lojo/gates/labels.ts`。

@@ -119,6 +119,26 @@ function locate(lines: PackLine[], id: string): { line: PackLine; index: number 
 	return null;
 }
 
+// The numbers on a station's start page (12-07: reading 5.5 has 8- and 15-minute sets, and the page said 8 even when 成长
+// sent the learner to a 15-minute one). Opened for given sets (成长, a quest sprint): those sets' own numbers. Otherwise the
+// station's, with the minutes from its shortest set to its longest. A server that doesn't list sets: the station's numbers.
+// Whether the page is a reading paper at all stays the station's call (its first set has a clock or not): the listening side
+// of an interchange also hands out sets with a reading part, and stays a listening paper as before.
+// The paper itself, once handed out, carries the exact clock.
+export type GatePaperRules = { set: string; total: number; pass: number; time: number | null };
+export type GateRules = { total: number; pass: number; time: number | null; timeMax: number | null };
+export function gateRules(
+	here: { total: number | null; pass: number | null; time: number | null; papers?: GatePaperRules[] } | null | undefined,
+	sets: readonly string[],
+): GateRules | null {
+	if (here?.total == null || here.pass == null) return null;
+	const papers = here.papers ?? [];
+	const picked = papers.filter(p => sets.includes(p.set));
+	const [total, pass] = picked.length > 0 ? [picked[0].total, picked[0].pass] : [here.total, here.pass];
+	const times = here.time == null ? [] : (picked.length > 0 ? picked : papers).map(p => p.time).filter((t): t is number => t != null);
+	return times.length > 0 ? { total, pass, time: Math.min(...times), timeMax: Math.max(...times) } : { total, pass, time: here.time, timeMax: here.time };
+}
+
 export function findStation(pack: Pick<GatePack, 'LINES' | 'INTERCHANGES'>, id: string): StationInfo | null {
 	const here = locate(pack.LINES, id);
 	if (here == null) return null;

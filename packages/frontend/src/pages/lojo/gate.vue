@@ -96,7 +96,7 @@ here before. -->
 				</ul>
 				<ul v-else-if="readingGate" :class="$style.rules">
 					<li>{{ gateLabels.ruleCount(rules.total, rules.pass) }}</li>
-					<li>{{ gateLabels.ruleTime(rules.time!) }}</li>
+					<li>{{ rules.timeMax != null && rules.timeMax > rules.time! ? gateLabels.ruleTimeRange(rules.time!, rules.timeMax) : gateLabels.ruleTime(rules.time!) }}</li>
 					<li>{{ gateLabels.ruleTimeUp }}</li>
 				</ul>
 				<ul v-else :class="$style.rules">
@@ -214,8 +214,8 @@ import { questUrlForStation } from '@/lojo/quest-links.js';
 import { gateErrorCode, gateErrorText, startGate, startPlacement, submitGate } from '@/lojo/gates/api.js';
 import { DEFAULT_PLAYS } from '@/lojo/gates/answers.js';
 import { gateLabels, gateLang } from '@/lojo/gates/labels.js';
-import { answersPayload, bandText, blankCount, DEFAULT_PASS, DEFAULT_TOTAL, findStation, paperParts, placementLine, plainKind, plainLine, secondsLeft, unansweredCount } from '@/lojo/gates/player.js';
-import type { GateAnswers, GateAttempt, GatePack, GateResult } from '@/lojo/gates/player.js';
+import { answersPayload, bandText, blankCount, DEFAULT_PASS, DEFAULT_TOTAL, findStation, gateRules, paperParts, placementLine, plainKind, plainLine, secondsLeft, unansweredCount } from '@/lojo/gates/player.js';
+import type { GateAnswers, GateAttempt, GatePack, GateResult, GateRules } from '@/lojo/gates/player.js';
 import { useRecording } from '@/lojo/gates/recording.js';
 import { stopWordAudio } from '@/lojo/gates/word-audio.js';
 import * as os from '@/os.js';
@@ -247,9 +247,10 @@ const info = computed(() => (pack.value && placement.value == null ? findStation
 const line = computed(() => (placement.value != null ? pack.value?.LINES.find(l => l.n === placement.value) : info.value?.line) ?? null);
 // A placement test's first part, once handed in: the second part follows, and the result reviews both.
 const earlier = shallowRef<{ result: GateResult; attempt: GateAttempt } | null>(null);
-// Questions, pass mark and (reading) minutes of this gate, from the map's progress; the paper carries the exact numbers.
-const known = ref<{ total: number; pass: number; time: number | null } | null>(null);
-const rules = computed(() => known.value ?? { total: DEFAULT_TOTAL, pass: DEFAULT_PASS, time: null });
+// Questions, pass mark and (reading) minutes of this gate, from the map's progress (the sets 成长 or a sprint asked for, when
+// given); the paper carries the exact numbers.
+const known = ref<GateRules | null>(null);
+const rules = computed<GateRules>(() => known.value ?? { total: DEFAULT_TOTAL, pass: DEFAULT_PASS, time: null, timeMax: null });
 const readingGate = computed(() => rules.value.time != null);
 // the reading line's placement test: its parts are passages on the clock, not recordings
 const readingLine = computed(() => line.value?.id === 'reading');
@@ -396,7 +397,7 @@ async function load() {
 		]);
 		pack.value = loaded as unknown as GatePack;
 		const here = progress?.stations.find(s => s.id === props.station);
-		known.value = here?.total != null && here.pass != null ? { total: here.total, pass: here.pass, time: here.time } : null;
+		known.value = gateRules(here, questStation || fromGrow ? questSets : []);
 		setCount.value = here?.sets ?? null;
 		serverOpen.value = here ? here.state !== 'soon' : null;
 		// A placement test needs its line open and a placement paper on the server.
@@ -429,7 +430,7 @@ async function begin() {
 	try {
 		const next = placement.value != null ? await startPlacement(props.course, placement.value) : await startGate(props.course, props.station, questStation || fromGrow ? questSets : []);
 		setUp(next);
-		known.value = { total: next.total, pass: next.pass, time: next.time };
+		known.value = { total: next.total, pass: next.pass, time: next.time, timeMax: next.time };
 		phase.value = 'test';
 		toTop();
 		if (next.audio) recording.play(next.audio.url, next.audio.duration);
